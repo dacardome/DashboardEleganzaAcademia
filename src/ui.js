@@ -834,9 +834,9 @@
     const estados = ['Pendiente', 'En curso', 'En tablero', 'Hecho'];
     const tareas = (S.ds.params.tareas || []).map((t, i) => '<tr><td style="text-align:left;white-space:normal">' + esc(t.tarea) + '</td><td style="text-align:left">' + esc(t.resp) + '</td><td><select class="tarea-est" data-i="' + i + '">' + estados.map(e => '<option' + (e === t.estado ? ' selected' : '') + '>' + e + '</option>').join('') + '</select></td></tr>').join('');
     const crit = C.NOMBRES_SEDES.filter(s => S.ds.plan.criticas[s] && S.ds.plan.criticas[s].critica).map(s => ({ s, c: S.ds.plan.criticas[s], b: A('base', s).uai, a: A('ajustado', s).uai, v: A('vigente', s).uai })).sort((x, y) => x.b - y.b);
-    const critRows = crit.map(x => '<tr class="click" data-sede="' + esc(x.s) + '"><td><b>' + esc(x.s) + '</b></td><td>' + fP(x.c.ocupBase) + ' → ' + fP(x.c.ocupAj) + '</td><td class="neg">' + fM(x.b) + '</td><td class="' + (x.a < 0 ? 'neg' : 'pos') + '">' + fM(x.a) + '</td><td class="' + (x.v < 0 ? 'neg' : 'pos') + '">' + fM(x.v) + '</td><td style="text-align:left;white-space:normal;min-width:300px;font-size:13px">' + esc(P[x.s].nota || x.c.accion || '') + '</td></tr>').join('');
+    const critRows = crit.map(x => '<tr class="click" data-sede="' + esc(x.s) + '"><td><b>' + esc(x.s) + '</b></td><td>' + fP(x.c.ocupBase) + ' → ' + fP(x.c.ocupAj) + '</td><td class="' + (x.b < 0 ? 'neg' : 'pos') + '">' + fM(x.b) + '</td><td class="' + (x.a < 0 ? 'neg' : 'pos') + '">' + fM(x.a) + '</td><td class="' + (x.v < 0 ? 'neg' : 'pos') + '">' + fM(x.v) + '</td><td style="text-align:left;white-space:normal;min-width:300px;font-size:13px">' + esc(P[x.s].nota || x.c.accion || '') + '</td></tr>').join('');
     return '<section class="section" id="s-dec"><p class="eyebrow">' + num() + ' — Decisiones del 19 de noviembre</p><h2>Qué se acordó y cuánto mueve el resultado</h2><div class="divider"></div>' +
-      '<p class="lead">Con las decisiones de la reunión, el presupuesto vigente 2027 queda en <b>' + fM(vT.ing) + '</b> de ingresos y <b>' + fM(vT.uai) + '</b> de utilidad de gestión (' + fP(vT.uaiP) + '), frente a ' + fM(bT.uai) + ' (' + fP(bT.uaiP) + ') del plan base. El margen de seguridad pasa de ' + fP(bT.ms) + ' a ' + fP(vT.ms) + '. Sigue lejos de la meta de ' + fP2(S.ds.plan.meta) + ': falta decidir Suba, Cali Norte, Itagüí y las demás sedes críticas.</p>' +
+      '<p class="lead">Con las decisiones de la reunión, el presupuesto vigente 2027 queda en <b>' + fM(vT.ing) + '</b> de ingresos y <b>' + fM(vT.uai) + '</b> de utilidad de gestión (' + fP(vT.uaiP) + '), frente a ' + fM(bT.uai) + ' (' + fP(bT.uaiP) + ') del plan base. El margen de seguridad pasa de ' + fP(bT.ms) + ' a ' + fP(vT.ms) + '. ' + (vT.uaiP >= S.ds.plan.meta ? 'Supera la meta de ' + fP2(S.ds.plan.meta) + '.' : (() => { const pend = crit.filter(x => x.v < 0).map(x => x.s); return 'Queda a ' + nf1.format((S.ds.plan.meta - vT.uaiP) * 100) + ' puntos de la meta de ' + fP2(S.ds.plan.meta) + (pend.length ? ': falta decidir ' + (pend.length > 3 ? pend.slice(0, 3).join(', ') + ' y ' + (pend.length - 3) + ' sedes críticas más' : pend.length > 1 ? pend.slice(0, -1).join(', ') + ' y ' + pend[pend.length - 1] : pend[0]) + ', que siguen en pérdida.' : '.'); })()) + '</p>' +
       '<div class="grid g2"><div class="card"><h3>Acuerdos</h3>' + cards + '</div><div class="card"><h3>Próximos pasos</h3><div class="tw"><table class="t"><tr><th>Tarea</th><th style="text-align:left">Responsable</th><th>Estado</th></tr>' + tareas + '</table></div><p class="note">El estado se guarda con los parámetros (Parámetros › Guardar).</p></div></div>' +
       '<h3 style="font-family:var(--sora);margin:28px 0 12px">Sedes críticas: plan base, ajustado y vigente</h3><div class="card" style="padding:0"><div class="tw"><table class="t"><tr><th>Sede</th><th>Ocupación base → ajustada</th><th>Utilidad base</th><th>Utilidad ajustada</th><th>Utilidad vigente</th><th style="text-align:left">Decisión o acción</th></tr>' + critRows + '</table></div></div></section>';
   }
@@ -1532,7 +1532,7 @@
     pintarChip();
   }
   function modalSimExcel() {
-    const m = modal('<h3>Actualizar el simulador desde el Excel</h3><p class="muted">Cargue el Excel del plan 2027 guardado con sus valores calculados. Los escenarios de referencia se recalculan; los escenarios editables se conservan.</p><div id="simcarga"></div><div class="row-actions"><button class="btn ghost" id="mx">Cerrar</button></div>');
+    const m = modal('<h3>Actualizar el plan y el simulador desde el Excel</h3><p class="muted">Cargue el Excel del plan 2027 guardado con sus valores calculados. Se reemplazan el plan del tablero y los escenarios de referencia del simulador; los escenarios editables y las decisiones del presupuesto vigente se conservan.</p><div id="simcarga"></div><div class="row-actions"><button class="btn ghost" id="mx">Cerrar</button></div>');
     $('#mx', m).onclick = () => m.remove();
     simZonaExcel($('#simcarga', m), m);
   }
@@ -1548,22 +1548,31 @@
       prev.innerHTML = '<p class="muted">Leyendo ' + esc(file.name) + '… puede tardar unos segundos.</p>';
       await new Promise(r => setTimeout(r, 30));
       try {
-        const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', sheets: ['Motor', 'Cursos', 'Sedes', 'Supuestos', 'Sedes_Criticas', 'Precios_Costos_Sede'], dense: true });
-        const rows = {}; wb.SheetNames.forEach(n => { if (wb.Sheets[n]) rows[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }); });
+        const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', sheets: ['Motor', 'Cursos', 'Sedes', 'Supuestos', 'Sedes_Criticas', 'Precios_Costos_Sede', 'Calc_Ajuste', 'Calc_SinKit', 'Aperturas'], dense: true });
+        const rows = {}; wb.SheetNames.forEach(n => { if (wb.Sheets[n]) rows[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null, blankrows: true }); });
         const B = C.simDesdeExcel(rows, file.name);
+        let PN = null, errPlan = '';
+        try { PN = C.planDesdeExcel(rows, file.name); } catch (e) { errPlan = e.message; }
+        const totPlan = (P, k) => P ? P.sedes.reduce((a, s) => a + P.plan.base[s][k].reduce((x, y) => x + y, 0), 0) : 0;
+        const fijMes = P => P ? P.sedes.reduce((a, s) => a + Object.values(P.fijos[s]).reduce((x, y) => x + y, 0), 0) : 0;
+        const PA = S.ds.plan;
         const rb = C.simular(B, C.simPlantilla(B, 'base')).anual, ra = C.simular(B, C.simPlantilla(B, 'acordado')).anual;
         prev.innerHTML = '<dl class="kv"><dt>Archivo</dt><dd>' + esc(file.name) + '</dd><dt>Motor</dt><dd>' + fN(B.filas.length) + ' cohortes de 24 sedes y ' + B.cursos.length + ' cursos</dd>' +
-          '<dt>Plan base</dt><dd>Ingresos ' + fM(rb.ing) + ' · utilidad ' + fM(rb.uai) + '</dd><dt>Plan acordado 19-nov</dt><dd>Ingresos ' + fM(ra.ing) + ' · utilidad ' + fM(ra.uai) + '</dd></dl>' +
-          '<p class="muted" style="font-size:13px">Estas cifras deben coincidir con las hojas Plan_2027 y Escenario_Acordado del Excel.</p><div class="row-actions"><button class="btn" id="sinc">Guardar y abrir el simulador</button></div>';
+          '<dt>Plan base</dt><dd>Ingresos ' + fM(rb.ing) + ' · utilidad ' + fM(rb.uai) + '</dd><dt>Plan acordado 19-nov</dt><dd>Ingresos ' + fM(ra.ing) + ' · utilidad ' + fM(ra.uai) + '</dd>' +
+          (PN ? '<dt>Plan del tablero</dt><dd>Utilidad del plan base ' + (PA ? fM(totPlan(PA, 'uai')) + ' → ' : '') + fM(totPlan(PN, 'uai')) + ' · gastos fijos de sede ' + (PA ? fM(fijMes(PA)) + ' → ' : '') + fM(fijMes(PN)) + ' al mes</dd>' : '') + '</dl>' +
+          '<p class="muted" style="font-size:13px">Estas cifras deben coincidir con las hojas Plan_2027 y Escenario_Acordado del Excel.' +
+          (PN ? ' El plan del tablero (plan base, ajustado, sin kit, metas de las sedes críticas y grupos a abrir) también se reemplaza. En el presupuesto vigente, cada línea de gasto fijo de cada sede se ajusta en la misma proporción que cambió en el plan, así se conservan las decisiones ya tomadas (por ejemplo, un arriendo renegociado).' : ' El plan del tablero no se actualiza: ' + esc(errPlan)) +
+          '</p><div class="row-actions"><button class="btn" id="sinc">' + (PN ? 'Guardar plan y simulador' : 'Guardar y abrir el simulador') + '</button></div>';
         $('#sinc', prev).onclick = async () => {
           const D = S.ds.sim = S.ds.sim || {};
           if ((D.v || 1) < 2 && D.escenarios) D.escenarios.forEach(e => { if (!e.bloqueado) B_sedesFix(B, e.p); });
+          let nCambios = null; if (PN) nCambios = C.actualizarPlan(S.ds, PN).length;
           D.base = B; simCache.clear(); simSembrar(D); D.v = C.SIM_VERSION;
           if (!D.escenarios.some(e => !e.bloqueado)) { D.escenarios.push({ id: 'u1', nombre: 'Mi escenario', bloqueado: false, p: C.simPlantilla(B, 'acordado'), creado: new Date().toISOString() }); D.activo = 'u1'; }
           if (S.db.ok) { S.dirty = true; await guardarAhora(); } else persistir();
           if (m) m.remove();
           renderSim(); window.scrollTo(0, 0);
-          toast(S.db.ok && S.db.estado === 'guardado' ? 'Simulador listo y guardado en la base de datos.' : 'Simulador listo. ' + (S.db.msg || S.db.motivo || ''), 5000);
+          toast((nCambios != null ? 'Plan del tablero actualizado (' + nCambios + ' líneas de gasto fijo ajustadas). ' : '') + (S.db.ok && S.db.estado === 'guardado' ? 'Simulador listo y guardado en la base de datos.' : 'Simulador listo. ' + (S.db.msg || S.db.motivo || '')), 6000);
         };
       } catch (e) { prev.innerHTML = '<p class="down">' + esc(e.message) + '</p>'; }
     }

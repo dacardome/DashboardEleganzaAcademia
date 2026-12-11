@@ -756,6 +756,87 @@
     return k;
   }
 
+  // ------------------------------------------------------------------ 7. plan del tablero desde el Excel
+  /**
+   * Plan del tablero (ds.plan) leído del Excel del plan financiero con sus valores calculados.
+   * Hojas: Calc_Ajuste (bloques desde la fila 30), Calc_SinKit (desde la fila 5), Sedes (encabezado en la fila 5),
+   * Sedes_Criticas y Aperturas. Mismo resultado que tools/export_plan.py.
+   * rows: { hoja: matriz de filas desde la fila 1 (sheet_to_json con header: 1, blankrows: true) }.
+   */
+  function planDesdeExcel(rows, archivo) {
+    const falta = ['Calc_Ajuste', 'Calc_SinKit', 'Sedes', 'Sedes_Criticas', 'Aperturas'].filter(h => !rows[h]);
+    if (falta.length) throw new Error('El Excel no trae las hojas ' + falta.join(', ') + '.');
+    const blocks = (R, desde) => {
+      const out = {}; let cur = null;
+      for (let i = desde - 1; i < R.length; i++) {
+        const r = R[i] || [], a = r[0];
+        if (typeof a === 'string' && r[2] == null && r.slice(1, 14).every(v => v == null)) { cur = a; out[cur] = {}; continue; }
+        if (cur && typeof a === 'string' && a !== 'Total') out[cur][a] = Array.from({ length: 12 }, (_, m) => Math.round(+(r[2 + m] || 0)));
+      }
+      return out;
+    };
+    const CA = blocks(rows.Calc_Ajuste, 30), CK = blocks(rows.Calc_SinKit, 5);
+    if (!CA['Ingresos — BASE']) throw new Error('La hoja Calc_Ajuste no tiene el formato esperado (bloque «Ingresos — BASE»).');
+    const keys = { ing: 'Ingresos', cv: 'Costo variable directo', bon: 'Bonificaciones e impuestos', mc: 'Margen de contribución', fij: 'Gastos fijos de sede',
+      pau: 'Pauta', con: 'Contribución sede', corp: 'Corporativo asignado', fin: 'Financiero asignado', uai: 'Utilidad antes de impuestos' };
+    const ops = { nue: 'Nuevos inscritos', act: 'Estudiantes activos', ga: 'Grupos activos' };
+    const sedes = Object.keys(CA['Ingresos — BASE']);
+    const plan = { base: {}, ajustado: {}, sinkit: {} };
+    for (const s of sedes) for (const [esc, src, suf] of [['base', CA, 'BASE'], ['ajustado', CA, 'AJUSTADO'], ['sinkit', CK, 'ESCENARIO 3']]) {
+      const d = {};
+      for (const [k, lab] of Object.entries(keys)) { const nm = lab + ' — ' + suf, b = src[nm] || src[lab]; if (!b || !b[s]) throw new Error('Falta el bloque «' + nm + '» de ' + s + '.'); d[k] = b[s]; }
+      for (const [k, lab] of Object.entries(ops)) d[k] = CA[lab + ' — ' + (esc === 'ajustado' ? 'AJUSTADO' : 'BASE')][s];
+      plan[esc][s] = d;
+    }
+    const sh = rows.Sedes.slice(4, 30), H = {}; (sh[0] || []).forEach((h, i) => { if (h != null && !(h in H)) H[h] = i; });
+    const fxCols = { personal: 'Personal 2027', arriendo: 'Arriendo 2027', servicios: 'Servicios 2027', mantenimiento: 'Mantenimiento 2027', otros: 'Otros fijos 2027', iva: 'Provisión IVA 2027' };
+    const cacCol = Object.keys(H).find(h => String(h).startsWith('CAC'));
+    const req = Object.values(fxCols).concat(['Salones', 'Capacidad franjas (grupos simult.)', 'Ocupación histórica', 'Ocupación 2027 (escenario)', 'Llenado histórico']);
+    const faltaC = req.filter(c => !(c in H)); if (faltaC.length || !cacCol) throw new Error('La hoja Sedes no trae las columnas ' + faltaC.concat(cacCol ? [] : ['CAC']).join(', ') + '.');
+    const fijos = {}, capacidad = {};
+    for (const r of sh.slice(1)) if (r && sedes.includes(r[0])) {
+      fijos[r[0]] = {}; for (const [k, c] of Object.entries(fxCols)) fijos[r[0]][k] = Math.round(+(r[H[c]] || 0));
+      capacidad[r[0]] = { salones: r[H.Salones], franjas: r[H['Capacidad franjas (grupos simult.)']], ocupHist: r[H['Ocupación histórica']], ocup2027: r[H['Ocupación 2027 (escenario)']],
+        llenado: r[H['Llenado histórico']], cac: Math.round(+(r[H[cacCol]] || 0)) };
+    }
+    const sc = rows.Sedes_Criticas, meta = (sc[3] || [])[2], criticas = {};
+    for (const r of sc.slice(9, 33)) if (r && sedes.includes(r[0])) { const z = v => (v === '' || v === undefined ? null : v); criticas[r[0]] = { critica: r[1] === 'Sí', ocupBase: z(r[2]), ocupReq: z(r[9]), ocupAj: z(r[11]), inscMesReq: z(r[13]), inscMesHist: z(r[14]), accion: z(r[21]) }; }
+    const grupos = { base: {}, ajustado: {} }; let blk = null;
+    for (const r of rows.Aperturas) {
+      if (!r) continue;
+      if (typeof r[0] === 'string' && ['1.', '2.', '3.', '4.', '5.'].includes(r[0].slice(0, 2))) blk = r[0].slice(0, 2);
+      if ((blk === '2.' || blk === '3.') && sedes.includes(r[0]) && typeof r[1] === 'string') {
+        const g = grupos[blk === '2.' ? 'base' : 'ajustado'][r[0]] = grupos[blk === '2.' ? 'base' : 'ajustado'][r[0]] || new Array(12).fill(0);
+        for (let m = 0; m < 12; m++) g[m] += Math.round(+(r[5 + m] || 0));
+      }
+    }
+    return { generado: new Date().toISOString().slice(0, 10), fuente: archivo || 'Plan_Financiero_2027_Eleganza_Academia.xlsx', anio: 2027, meta, sedes, plan, fijos, capacidad, criticas, grupos };
+  }
+  /**
+   * Reemplaza el plan del tablero conservando las decisiones del presupuesto vigente: cada línea de gasto fijo
+   * de cada sede se escala por (fijo nuevo ÷ fijo anterior), así un arriendo a la mitad sigue a la mitad.
+   * La nómina detallada (si la sede la tiene) manda sobre el personal. Los valores iniciales toman el plan nuevo.
+   */
+  function actualizarPlan(ds, nuevo) {
+    const viejo = ds.plan, cambios = [];
+    if (ds.params) for (const s of nuevo.sedes) {
+      const p = ds.params.sedes[s]; if (!p) continue;
+      const fo = viejo && viejo.fijos[s], fn = nuevo.fijos[s];
+      for (const [kk] of LINEAS_FIJAS) {
+        const antes = +p.presupuesto[kk] || 0;
+        if (kk === 'personal' && nominaActiva(p)) continue;
+        const desp = fo && +fo[kk] ? Math.round(antes * fn[kk] / fo[kk]) : fn[kk];
+        if (desp !== antes) cambios.push({ s, kk, antes, desp });
+        p.presupuesto[kk] = desp;
+      }
+      const ini = ds.paramsInicial && ds.paramsInicial.sedes[s];
+      if (ini) for (const [kk] of LINEAS_FIJAS) ini.presupuesto[kk] = fn[kk];
+    }
+    ds.plan = nuevo;
+    recalcular(ds);
+    return cambios;
+  }
+
   return {
     MESES, MESES_CORTO, SEDES, NOMBRES_SEDES, LINEAS, CLAVES, ESCENARIOS,
     num, norm, pad2, keyOf, keyParts, keyLabel, addMonths, round,
@@ -764,6 +845,6 @@
     deriveKey, deriveKeys, sha256hex, newKey, encryptDataset, decryptDataset, decryptWithKey, b64e, b64d,
     datasetVacio, incorporar,
     CURSOS, LINEAS_FIJAS, vigenteSede, recalcular, capacidad, cursosDetalle, presupuestoMes, evaluarInversion, mesesDesde,
-    costoPersona, nominaActiva, SIM_LINEAS_FIJAS, SIM_PLANTILLAS, SIM_VERSION, simDesdeExcel, simPlantilla, simular, simResolver, resumirSim, simCostosCurso
+    costoPersona, nominaActiva, SIM_LINEAS_FIJAS, SIM_PLANTILLAS, SIM_VERSION, simDesdeExcel, simPlantilla, simular, simResolver, resumirSim, simCostosCurso, planDesdeExcel, actualizarPlan
   };
 });

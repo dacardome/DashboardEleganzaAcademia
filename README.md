@@ -122,6 +122,10 @@ Los datos viven en una base Redis (Upstash, conectada desde Storage en Vercel) d
 3. En el proyecto, entre a **Storage › Create Database › Upstash for Redis** (plan gratuito) y conéctelo al proyecto. Vercel crea solo las variables `KV_REST_API_URL` y `KV_REST_API_TOKEN`, que son las que usa la función.
 4. Vuelva a publicar (**Deployments › Redeploy**) para que la función tome las variables. Cada commit en `main` publica de nuevo; los datos de la base no se tocan.
 
+## Actualizar el plan desde la aplicación
+
+Cuando cambia el Excel del plan, no hace falta volver a sembrar la base: en el simulador, **Actualizar desde el Excel del plan** lee el archivo (guardado con sus valores calculados) y reemplaza a la vez el simulador y el plan del tablero (plan base, ajustado, sin kit, metas de sedes críticas y grupos a abrir). En el presupuesto vigente, cada línea de gasto fijo de cada sede se ajusta en la misma proporción en que cambió en el plan, así se conservan las decisiones tomadas (por ejemplo, un arriendo renegociado a la mitad sigue a la mitad). Los valores iniciales de Parámetros pasan a ser los del plan nuevo. La lectura es la misma de `tools/export_plan.py` (`planDesdeExcel` en `src/core.js`).
+
 ## Desarrollo
 
 ```bash
