@@ -21,9 +21,12 @@
   const MESES_CORTO = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
   const pad2 = n => String(n).padStart(2, '0');
   const keyOf = (y, m) => y + '-' + pad2(m);
-  const keyParts = k => { const [y, m] = k.split('-').map(Number); return { y, m }; };
-  const keyLabel = (k, corto) => { const { y, m } = keyParts(k); return (corto ? MESES_CORTO[m - 1] : MESES[m - 1]) + (corto ? ' ' + String(y).slice(2) : ' ' + y); };
-  const addMonths = (k, n) => { const { y, m } = keyParts(k); const t = y * 12 + (m - 1) + n; return keyOf(Math.floor(t / 12), (t % 12) + 1); };
+  // Clave de año completo: AAAA-AN (suma de los meses del año)
+  const keyAnual = y => y + '-AN';
+  const esAnual = k => /^\d{4}-AN$/.test(String(k || ''));
+  const keyParts = k => { if (esAnual(k)) return { y: +k.slice(0, 4), m: null }; const [y, m] = k.split('-').map(Number); return { y, m }; };
+  const keyLabel = (k, corto) => { const { y, m } = keyParts(k); if (m == null) return corto ? String(y) : 'el año ' + y; return (corto ? MESES_CORTO[m - 1] : MESES[m - 1]) + (corto ? ' ' + String(y).slice(2) : ' ' + y); };
+  const addMonths = (k, n) => { const { y, m } = keyParts(k); if (m == null) return keyAnual(y + Math.sign(n)); const t = y * 12 + (m - 1) + n; return keyOf(Math.floor(t / 12), (t % 12) + 1); };
   const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 
   function num(v) {
@@ -179,7 +182,7 @@
       const signo = (clase === 'ing' || clase === 'socios') ? 1 : 1;
       H.cols.forEach((c, j) => { sedes[c.sede][clase] += signo * v[j]; });
       if (clase !== 'socios') {
-        cuentas.push({ cta, nombre, clase, v: v.map(round) });
+        cuentas.push({ cta, nombre, clase, v: NOMBRES_SEDES.map(n => { const j = H.cols.findIndex(c => c.sede === n); return j < 0 ? 0 : round(v[j]); }) }); // alineado a las 24 sedes
         if (clase === 'ing') { totalCalc += v.reduce((a, b) => a + b, 0); if (H.total) totalInforme += num(r[H.total]); }
       }
     }
@@ -217,6 +220,11 @@
 
   /** Resultado real de un mes para una sede o 'Todas'. null si no hay datos. */
   function real(ds, k, sede) {
+    if (esAnual(k)) {
+      const y = keyParts(k).y, ks = mesesReales(ds).filter(x => keyParts(x).y === y);
+      const A = acumular(x => real(ds, x, sede), ks);
+      return A ? Object.assign(A, { meses: ks.length, mesesKeys: ks }) : null;
+    }
     const P = ds.reales && ds.reales[k];
     if (!P) return null;
     const base = sede === 'Todas' ? sumar(Object.values(P.sedes)) : P.sedes[sede];
@@ -229,6 +237,11 @@
   function plan(ds, esc, k, sede) {
     const PL = ds.plan; if (!PL) return null;
     const { y, m } = keyParts(k); if (y !== PL.anio) return null;
+    if (m == null) { // año completo: flujos sumados, estudiantes y grupos activos en promedio
+      const A = acumular(x => plan(ds, esc, x, sede), mesesPlan(ds)); if (!A) return null;
+      for (const kk of ['act', 'ga']) if (typeof A[kk] === 'number') A[kk] = A[kk] / 12;
+      return Object.assign(A, { meses: 12 });
+    }
     const i = m - 1;
     const uno = s => {
       const d = PL.plan[esc] && PL.plan[esc][s]; if (!d) return null;
@@ -345,6 +358,11 @@
   /** Presupuesto de gastos de un mes (vigente). En meses fuera del año del plan: fijos del parámetro y promedio mensual del resto. */
   function presupuestoMes(ds, k, sede) {
     const PL = ds.plan; if (!PL || !ds.params) return null;
+    if (esAnual(k)) { // año: suma del presupuesto de los meses del año (plan) o de los meses con informe real
+      const y = keyParts(k).y, ks = y === PL.anio ? mesesPlan(ds) : mesesReales(ds).filter(x => keyParts(x).y === y);
+      const A = acumular(x => presupuestoMes(ds, x, sede), ks);
+      return A ? Object.assign(A, { promedio: y !== PL.anio, meses: ks.length }) : null;
+    }
     const P = plan(ds, 'vigente', k, sede);
     if (P) return Object.assign(P, { promedio: false });
     const A = acumular(kk => plan(ds, 'vigente', kk, sede), mesesPlan(ds));
@@ -839,7 +857,7 @@
 
   return {
     MESES, MESES_CORTO, SEDES, NOMBRES_SEDES, LINEAS, CLAVES, ESCENARIOS,
-    num, norm, pad2, keyOf, keyParts, keyLabel, addMonths, round,
+    num, norm, pad2, keyOf, keyParts, keyLabel, addMonths, keyAnual, esAnual, round,
     clasificaCuenta, clasificaEspecial, periodoDeTexto, encontrarHoja, parseInforme,
     completar, sumar, real, plan, acumular, mesesReales, mesesPlan, porSede,
     deriveKey, deriveKeys, sha256hex, newKey, encryptDataset, decryptDataset, decryptWithKey, b64e, b64d,

@@ -25,7 +25,25 @@
   };
   function toast(msg, ms) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), ms || 3500); }
   const logo = dark => '<span class="df-logo' + (dark ? ' on-dark' : '') + '"><span class="dici"><span class="di">Di</span><span class="ci">Ci</span></span><span class="sep"></span><span class="word"><b>Daniel</b><span>Financiero</span><span class="dot">.</span></span></span>';
-  const nombreMes = k => { const t = C.keyLabel(k); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const nombreMes = k => { if (C.esAnual(k)) return 'Año ' + C.keyParts(k).y; const t = C.keyLabel(k); return t.charAt(0).toUpperCase() + t.slice(1); };
+  // Selección del tablero: vista (real | plan), año y mes ('AN' = todo el año). S.mes es la clave resultante.
+  const aniosDe = v => v === 'plan' ? (S.ds.plan ? [S.ds.plan.anio] : []) : [...new Set(C.mesesReales(S.ds).map(k => C.keyParts(k).y))].sort();
+  const mesesDe = (v, y) => (v === 'plan' ? C.mesesPlan(S.ds) : C.mesesReales(S.ds)).filter(k => C.keyParts(k).y === y);
+  function fijarMes(k) { // deja la selección en una clave concreta (mes o año)
+    if (!k) { const r = C.mesesReales(S.ds); k = r.length ? r[r.length - 1] : C.mesesPlan(S.ds)[0]; }
+    if (!k) return;
+    const { y, m } = C.keyParts(k);
+    S.vista = (m == null ? aniosDe('real').includes(y) && S.vista !== 'plan' : C.mesesReales(S.ds).includes(k)) ? 'real' : 'plan';
+    S.anio = y; S.mesSel = m == null ? 'AN' : m; S.mes = k;
+  }
+  function ajustarSeleccion() { // mantiene vista, año y mes dentro de lo que existe
+    if (!C.mesesReales(S.ds).length) S.vista = 'plan';
+    if (S.vista === 'plan' && !S.ds.plan) S.vista = 'real';
+    const ys = aniosDe(S.vista); if (!ys.includes(S.anio)) S.anio = ys[ys.length - 1];
+    const ms = mesesDe(S.vista, S.anio);
+    if (S.mesSel !== 'AN' && !ms.includes(C.keyOf(S.anio, S.mesSel))) S.mesSel = ms.length ? C.keyParts(ms[ms.length - 1]).m : 'AN';
+    S.mes = S.mesSel === 'AN' ? C.keyAnual(S.anio) : C.keyOf(S.anio, S.mesSel);
+  }
   const sedeTxt = () => S.sede === 'Todas' ? 'la empresa' : S.sede;
 
   // ------------------------------------------------------------ arranque
@@ -124,8 +142,7 @@
         const r = await C.decryptDataset(S.env, pin);
         S.ds = r.ds; S.key = r.key; S.salt = C.b64d(S.env.kdf.salt); S.auth = r.auth; S.authHash = r.authHash;
         if (!S.ds.params) S.esc = 'base'; else C.recalcular(S.ds);
-        const reales = C.mesesReales(S.ds);
-        S.mes = reales.length ? reales[reales.length - 1] : C.mesesPlan(S.ds)[0];
+        fijarMes();
         render();
       } catch (e) { $('#lerr').textContent = e.code === 'bad_pin' ? 'Clave incorrecta.' : 'No se pudo abrir: ' + e.message; }
     });
@@ -134,9 +151,11 @@
   // ------------------------------------------------------------ datos de la vista
   function vista() {
     const ds = S.ds, k = S.mes, s = S.sede;
-    const R = C.real(ds, k, s), P = C.plan(ds, S.esc, k, s);
-    const kPrev = C.addMonths(k, -1);
-    const Rp = C.real(ds, kPrev, s);
+    const enReal = S.vista !== 'plan';
+    const R = enReal ? C.real(ds, k, s) : null, P = C.plan(ds, S.esc, k, s);
+    let kPrev = C.addMonths(k, -1);
+    if (!C.esAnual(k)) { const rs = C.mesesReales(ds).filter(x => x < k); if (enReal && !ds.reales[kPrev] && rs.length) kPrev = rs[rs.length - 1]; } // mes sin informe (abril): compara con el último cargado
+    const Rp = enReal ? C.real(ds, kPrev, s) : null;
     return { R, P, Rp, kPrev, hayReal: !!R };
   }
   function meses() {
@@ -151,18 +170,22 @@
     if (location.hash === '#plan2027' && !S.simIni) { S.simIni = true; return renderPlan(); }
     if (location.hash) history.replaceState(null, '', location.pathname);
     S.simIni = true;
-    const ms = meses();
-    const reales = new Set(C.mesesReales(ds));
-    const optsMes = ms.map(k => '<option value="' + k + '"' + (k === S.mes ? ' selected' : '') + '>' + nombreMes(k) + (reales.has(k) ? ' · real' : ' · plan') + '</option>').join('');
+    ajustarSeleccion();
+    const enPlan = S.vista === 'plan', hayReal = C.mesesReales(ds).length > 0;
+    const msAnio = mesesDe(S.vista, S.anio);
+    const optsAnio = aniosDe(S.vista).map(y => '<option value="' + y + '"' + (y === S.anio ? ' selected' : '') + '>' + y + '</option>').join('');
+    const optsMes = '<option value="AN"' + (S.mesSel === 'AN' ? ' selected' : '') + '>Todo el año</option>' +
+      msAnio.map(k => { const m = C.keyParts(k).m; return '<option value="' + m + '"' + (m === S.mesSel ? ' selected' : '') + '>' + C.MESES[m - 1].charAt(0).toUpperCase() + C.MESES[m - 1].slice(1) + '</option>'; }).join('');
     const optsSede = ['Todas'].concat(C.NOMBRES_SEDES).map(n => '<option' + (n === S.sede ? ' selected' : '') + ' value="' + esc(n) + '">' + (n === 'Todas' ? 'Todas las sedes' : esc(n)) + '</option>').join('');
     const optsEsc = Object.entries(C.ESCENARIOS).map(([k, t]) => '<option value="' + k + '"' + (k === S.esc ? ' selected' : '') + '>' + t + '</option>').join('');
     const V = vista();
-    const ctx = esc(S.sede === 'Todas' ? 'Todas las sedes' : S.sede) + '<span class="ctx-sep">/</span>' + esc(nombreMes(S.mes)) + (reales.has(S.mes) ? ' · real' : ' · plan') + '<span class="ctx-sep">/</span><span class="ctx-soft">vs ' + esc(C.ESCENARIOS[S.esc]) + '</span>';
+    const ctx = esc(S.sede === 'Todas' ? 'Todas las sedes' : S.sede) + '<span class="ctx-sep">/</span>' + esc(nombreMes(S.mes)) + (enPlan ? ' · plan' : ' · real') + '<span class="ctx-sep">/</span><span class="ctx-soft">' + (enPlan ? '' : 'vs ') + esc(C.ESCENARIOS[S.esc]) + '</span>';
     const lateral =
       '<div class="side-group"><div class="side-label">Filtros</div>' +
+      '<div class="sfield"><label>Ver</label><div class="seg seg-full" role="group" aria-label="Ver resultado real o plan"><button type="button" class="seg-b' + (!enPlan ? ' on' : '') + '" data-vista="real"' + (hayReal ? '' : ' disabled') + '>Resultado real</button><button type="button" class="seg-b' + (enPlan ? ' on' : '') + '" data-vista="plan"' + (ds.plan ? '' : ' disabled') + '>Plan</button></div></div>' +
       '<div class="sfield"><label for="fsede">Sede</label><select id="fsede">' + optsSede + '</select></div>' +
-      '<div class="sfield"><label for="fmes">Mes</label><select id="fmes">' + optsMes + '</select></div>' +
-      '<div class="sfield"><label for="fesc">Comparar con</label><select id="fesc">' + optsEsc + '</select></div></div>' +
+      '<div class="sfield sfield-2"><div><label for="fanio">Año</label><select id="fanio">' + optsAnio + '</select></div><div><label for="fmes">Mes</label><select id="fmes">' + optsMes + '</select></div></div>' +
+      '<div class="sfield"><label for="fesc">' + (enPlan ? 'Escenario del plan' : 'Comparar con') + '</label><select id="fesc">' + optsEsc + '</select></div></div>' +
       navTablero(ds) +
       '<div class="side-foot"><button class="btn small block solo-movil" id="bcargar2">Cargar informes</button>' +
       '<button class="sbtn abrir-plan">Plan 2027 y metas</button><button class="sbtn abrir-sim">Simulador 2027</button>' + (ds.params ? '<button class="sbtn" id="bparam">Parámetros</button>' : '') + '<button class="sbtn" id="bconf">Configuración</button></div>';
@@ -171,7 +194,9 @@
       hero(V) + '<main>' + kpis(V) + (nsec = 0, '') + secResultados(V) + secPresupuesto(V) + secGastos(V) + secTendencia() + secSedes() + secCapacidad() + secCursos() + '</main>' + footer());
     activarShell(true);
     $('#fsede').onchange = e => { S.sede = e.target.value; render(); };
-    $('#fmes').onchange = e => { S.mes = e.target.value; render(); };
+    $('#fmes').onchange = e => { S.mesSel = e.target.value === 'AN' ? 'AN' : +e.target.value; render(); };
+    $('#fanio').onchange = e => { S.anio = +e.target.value; render(); };
+    document.querySelectorAll('[data-vista]').forEach(b => b.onclick = () => { if (b.disabled || S.vista === b.dataset.vista) return; S.vista = b.dataset.vista; render(); });
     $('#fesc').onchange = e => { S.esc = e.target.value; render(); };
     $('#bcargar').onclick = modalCargar; $('#bcargar2').onclick = modalCargar;
     $('#bconf').onclick = modalConfig;
@@ -186,7 +211,7 @@
 
   // ------------------------------------------------------------ navegación lateral (distribución tipo documentación)
   const NAV = [
-    ['Resumen', [['s-top', 'Resumen del mes']]],
+    ['Resumen', [['s-top', 'Resumen']]],
     ['Resultados', [['s-res', 'Estado de resultados'], ['s-pre', 'Presupuesto vs ejecución'], ['s-gas', 'Gastos'], ['s-ten', 'Tendencia']]],
     ['Sedes y cursos', [['s-sed', 'Resultado por sede'], ['s-cap', 'Capacidad y ocupación'], ['s-cur', 'Detalle por curso']]],
     ['Plan 2027', [['v-plan', 'Plan 2027 y metas'], ['s-sim', 'Simulador de escenarios']]]
@@ -262,7 +287,7 @@
     let txt = '';
     if (V.R) {
       const R = V.R;
-      txt = 'En ' + C.keyLabel(k) + ' ' + esc(sedeTxt()) + ' facturó <b>' + fM(R.ing) + '</b> con un margen de contribución de <b>' + fP(R.mcP) + '</b>. ' +
+      txt = 'En ' + C.keyLabel(k) + (R.meses && R.meses < 12 ? ' (' + R.meses + ' meses con informe: ' + R.mesesKeys.map(x => C.keyLabel(x, true).split(' ')[0]).join(', ') + ')' : '') + ' ' + esc(sedeTxt()) + ' facturó <b>' + fM(R.ing) + '</b> con un margen de contribución de <b>' + fP(R.mcP) + '</b>. ' +
         'Después de ' + fM(R.fijos) + ' en gastos fijos de sede, ' + fM(R.pau) + ' de pauta (' + fP(R.pauP) + ' de las ventas) y ' + fM(R.corp + R.fin) + ' de corporativo y financieros, ' +
         'la utilidad de gestión fue <b>' + fM(R.uai) + '</b>, ' + fP(R.uaiP) + ' de las ventas. ';
       if (V.P) {
@@ -280,19 +305,19 @@
       }
     } else if (V.P) {
       const P = V.P;
-      txt = 'Aún no se ha cargado el informe a socios de ' + C.keyLabel(k) + '. Para este mes el ' + escN + ' proyecta para ' + esc(sedeTxt()) + ' ingresos de <b>' + fM(P.ing) + '</b>, margen de contribución de <b>' + fP(P.mcP) + '</b> y utilidad de gestión de <b>' + fM(P.uai) + '</b> (' + fP(P.uaiP) + '). ' +
+      txt = (S.vista === 'plan' ? 'Para ' + C.keyLabel(k) + ' el ' : 'Aún no se ha cargado el informe a socios de ' + C.keyLabel(k) + '. Para este mes el ') + escN + ' proyecta para ' + esc(sedeTxt()) + ' ingresos de <b>' + fM(P.ing) + '</b>, margen de contribución de <b>' + fP(P.mcP) + '</b> y utilidad de gestión de <b>' + fM(P.uai) + '</b> (' + fP(P.uaiP) + '). ' +
         'El punto de equilibrio previsto es ' + fM(P.pe) + ', con un margen de seguridad de ' + fP(P.ms) + '.';
     }
-    return '<section class="hero" id="s-top"><div class="hero-in"><span class="pill">' + (V.R ? 'Resultados reales' : 'Plan financiero 2027') + '</span>' +
+    return '<section class="hero" id="s-top"><div class="hero-in"><span class="pill">' + (V.R ? 'Resultados reales' : 'Plan financiero ' + (S.ds.plan ? S.ds.plan.anio : '')) + '</span>' +
       '<h1>' + esc(S.sede === 'Todas' ? 'Eleganza Academia' : S.sede) + '</h1><p class="sub">' + nombreMes(k) + (S.sede === 'Todas' ? ' · consolidado de 24 sedes' : ' · sede') +
-      '<span class="badge-mes">' + esc(V.R ? (V.P ? 'Comparación: ' + C.ESCENARIOS[S.esc] : V.Rp ? 'Comparación: ' + C.keyLabel(V.kPrev) : 'Primer mes cargado: sin referencia') : 'Proyección: ' + C.ESCENARIOS[S.esc]) + '</span></p>' +
+      '<span class="badge-mes">' + esc(V.R ? (V.P ? 'Comparación: ' + C.ESCENARIOS[S.esc] : V.Rp ? 'Comparación: ' + C.keyLabel(V.kPrev) : (C.esAnual(k) ? 'Sin año anterior para comparar' : 'Primer mes cargado: sin referencia')) : 'Proyección: ' + C.ESCENARIOS[S.esc]) + '</span></p>' +
       '<p class="narr">' + txt + '</p></div></section>';
   }
 
   // ------------------------------------------------------------ KPIs
   function kpis(V) {
     const X = V.R || V.P; if (!X) return '';
-    const ref = V.R ? (V.P || V.Rp) : null; const refN = V.R ? (V.P ? 'Plan' : 'Mes ant.') : 'Plan';
+    const ref = V.R ? (V.P || V.Rp) : null; const refN = V.R ? (V.P ? 'Plan' : C.esAnual(S.mes) ? 'Año ant.' : 'Mes ant.') : 'Plan';
     const cap = (a, b, fmt, bueno) => ref ? refN + ': ' + fmt(b) + ' · ' + (fmt === fP ? '<span class="' + (((bueno === 'menos' ? -1 : 1) * (a - b)) >= 0 ? 'up' : 'down') + '">' + fPP(a - b) + '</span>' : varTxt(a, b, bueno)) : (V.R ? '' : 'Proyección del ' + C.ESCENARIOS[S.esc].toLowerCase());
     const card = (lab, val, c, neg) => '<div class="kpi"><div class="lab">' + lab + '</div><div class="val' + (neg ? ' neg' : '') + '">' + val + '</div><div class="cap">' + c + '</div></div>';
     let h = '<div class="kpis">' +
@@ -308,9 +333,9 @@
       h += card('Estudiantes activos', fN(T.estudiantes), fP(T.ocupCupos) + ' de ' + fN(T.cupos) + ' cupos · deserción ' + fP(T.desercion));
     }
     if (S.sede === 'Todas') {
-      const filas = C.porSede(S.ds, S.mes, S.esc).map(x => x.real || x.plan).filter(Boolean);
+      const filas = C.porSede(S.ds, S.mes, S.esc).map(x => S.vista === 'plan' ? x.plan : x.real).filter(Boolean);
       const pos = filas.filter(x => x.uai > 0).length;
-      h += card('Sedes con utilidad', pos + ' de ' + filas.length, V.R ? 'Resultado real del mes' : 'Según el ' + C.ESCENARIOS[S.esc].toLowerCase());
+      h += card('Sedes con utilidad', pos + ' de ' + filas.length, V.R ? (C.esAnual(S.mes) ? 'Resultado real acumulado del año' : 'Resultado real del mes') : 'Según el ' + C.ESCENARIOS[S.esc].toLowerCase());
     } else if (!S.ds.params) {
       const cp = S.ds.plan && S.ds.plan.capacidad[S.sede];
       if (cp) h += card('Ocupación de franjas', fP(cp.ocupHist), cp.salones + ' salones · ' + cp.franjas + ' franjas · plan 2027: ' + fP(cp.ocup2027));
@@ -325,7 +350,7 @@
     if (X) { cols.push(['Real', L => X[L.k]]); cols.push(['% ventas', L => X.ing ? X[L.k] / X.ing : null, 'pct']); }
     if (P) { cols.push([C.ESCENARIOS[S.esc], L => L.g ? null : P[L.k]]); }
     if (X && P) cols.push(['Var. vs plan', L => L.g ? null : X[L.k] - P[L.k], 'var']);
-    if (X && Rp) { cols.push([nombreMes(V.kPrev), L => Rp[L.k]]); cols.push(['Var. vs mes ant.', L => X[L.k] - Rp[L.k], 'var']); }
+    if (X && Rp) { cols.push([nombreMes(V.kPrev), L => Rp[L.k]]); cols.push([C.esAnual(S.mes) ? 'Var. vs año ant.' : 'Var. vs mes ant.', L => X[L.k] - Rp[L.k], 'var']); }
     if (!cols.length) return '';
     const costo = new Set(['cvEst', 'cvDoc', 'cvIns', 'cv', 'bonCom', 'imp', 'bon', 'personal', 'arriendo', 'servicios', 'mantenimiento', 'otros', 'iva', 'fijos', 'pau', 'corp', 'fin']);
     let rows = '';
@@ -350,7 +375,7 @@
       rows += extra.map(([t, k]) => '<tr class="det"><td>' + t + '</td><td class="' + (X[k] < 0 ? 'neg' : '') + '">' + fM(X[k]) + '</td>' + cols.slice(1).map(() => '<td></td>').join('') + '</tr>').join('');
     }
     const head = '<tr><th>Concepto</th>' + cols.map(c => '<th>' + esc(c[0]) + '</th>').join('') + '</tr>';
-    return '<section class="section" id="s-res"><p class="eyebrow">' + num() + ' — Resultados del mes</p><h2>Estado de resultados de gestión</h2><div class="divider"></div>' +
+    return '<section class="section" id="s-res"><p class="eyebrow">' + num() + ' — Resultados ' + (C.esAnual(S.mes) ? 'del año' : 'del mes') + '</p><h2>Estado de resultados de gestión</h2><div class="divider"></div>' +
       '<p class="lead">Mismo criterio del plan 2027: los costos que dependen de estudiantes y grupos van antes del margen de contribución; la pauta, el corporativo y los financieros después. ' + (X ? 'Los no recurrentes y las compras de activos se muestran aparte.' : '') + '</p>' +
       '<div class="grid g-side"><div class="card" style="padding:0"><div class="tw"><table class="t">' + head + rows + '</table></div></div>' + insightVariaciones(V) + '</div></section>';
   }
@@ -403,7 +428,7 @@
 
   // ------------------------------------------------------------ 02 tendencia
   function secTendencia() {
-    const ms = meses();
+    const ms = Array.from({ length: 12 }, (_, i) => C.keyOf(S.anio, i + 1)).filter(k => C.real(S.ds, k, S.sede) || C.plan(S.ds, S.esc, k, S.sede));
     const lab = ms.map(k => C.keyLabel(k, true));
     const R = ms.map(k => C.real(S.ds, k, S.sede)); const P = ms.map(k => C.plan(S.ds, S.esc, k, S.sede));
     const ytdK = C.mesesReales(S.ds).filter(k => S.ds.plan && C.keyParts(k).y === S.ds.plan.anio);
@@ -416,14 +441,14 @@
     } else if (S.ds.plan) {
       ytd = '<p class="note" style="margin-top:12px;color:#6B7C93">El acumulado real contra el plan arranca con el informe de enero de ' + S.ds.plan.anio + '. Mientras tanto, la tendencia muestra los meses reales cargados y el plan mes a mes.</p>';
     }
-    return '<section class="section" id="s-ten"><p class="eyebrow">' + num() + ' — Tendencia</p><h2>Mes a mes: real frente al plan</h2><div class="divider"></div>' +
+    return '<section class="section" id="s-ten"><p class="eyebrow">' + num() + ' — Tendencia</p><h2>Mes a mes ' + S.anio + ': real frente al plan</h2><div class="divider"></div>' +
       '<div class="grid g2"><div class="card"><h3>Ingresos</h3>' + chartBarLine(lab, R.map(x => x && x.ing), P.map(x => x && x.ing), { titulo: 'Ingresos mensuales' }) + '</div>' +
       '<div class="card"><h3>Utilidad de gestión</h3>' + chartBarLine(lab, R.map(x => x && x.uai), P.map(x => x && x.uai), { titulo: 'Utilidad mensual' }) + '</div></div>' + ytd + '</section>';
   }
 
   // ------------------------------------------------------------ 03 sedes
   function secSedes() {
-    const filas = C.porSede(S.ds, S.mes, S.esc).map(x => Object.assign(x, { X: x.real || x.plan })).filter(x => x.X);
+    const filas = C.porSede(S.ds, S.mes, S.esc).map(x => Object.assign(x, S.vista === 'plan' ? { real: null } : {}, { X: S.vista === 'plan' ? x.plan : x.real })).filter(x => x.X);
     if (!filas.length) return '';
     const esReal = filas.some(x => x.real);
     filas.sort((a, b) => b.X.uai - a.X.uai);
@@ -444,7 +469,7 @@
   // ------------------------------------------------------------ 04 gastos
   function secGastos(V) {
     const X = V.R || V.P; if (!X) return '';
-    const ref = V.R ? (V.P || V.Rp) : null; const refN = V.R ? (V.P ? 'Plan' : 'Mes anterior') : null;
+    const ref = V.R ? (V.P || V.Rp) : null; const refN = V.R ? (V.P ? 'Plan' : C.esAnual(S.mes) ? 'Año anterior' : 'Mes anterior') : null;
     const cats = [['personal', 'Personal de sede'], ['arriendo', 'Arriendo'], ['servicios', 'Servicios públicos e internet'], ['mantenimiento', 'Mantenimiento y adecuaciones'], ['otros', 'Otros gastos de sede'], ['iva', 'Provisión IVA'], ['pau', 'Pauta y mercadeo'], ['corp', 'Gasto corporativo asignado'], ['fin', 'Gastos financieros']];
     const mx = Math.max(...cats.map(([k]) => Math.max(X[k] || 0, ref ? ref[k] || 0 : 0)), 1);
     let rows = cats.map(([k, t]) => {
@@ -456,12 +481,20 @@
     const tot = cats.reduce((a, [k]) => a + (X[k] || 0), 0), totr = ref ? cats.reduce((a, [k]) => a + (ref[k] || 0), 0) : null;
     rows += '<tr class="tot"><td>Total gastos</td><td>' + fM(tot) + '</td><td>' + fP(X.ing ? tot / X.ing : null) + '</td>' + (ref ? '<td>' + fM(totr) + '</td><td>' + fM(tot - totr) + '</td>' : '') + '</tr>';
     let top = '';
-    const P = S.ds.reales[S.mes];
+    let P = S.ds.reales[S.mes];
+    if (!P && V.R && V.R.mesesKeys) { // año: suma de las cuentas de los meses con informe (alineadas a las 24 sedes)
+      const acc = {};
+      for (const kk of V.R.mesesKeys) for (const c of (S.ds.reales[kk].cuentas || [])) {
+        const id = c.cta + '|' + c.nombre, a = acc[id] = acc[id] || { cta: c.cta, nombre: c.nombre, clase: c.clase, v: new Array(C.NOMBRES_SEDES.length).fill(0), total: 0 };
+        a.total += c.v.reduce((x, y) => x + y, 0); if (c.v.length === C.NOMBRES_SEDES.length) c.v.forEach((x, j) => { a.v[j] += x; });
+      }
+      P = { cuentas: Object.values(acc).map(a => Object.assign(a, { v: S.sede === 'Todas' ? [a.total] : a.v })) };
+    }
     if (P && V.R) {
       const idx = S.sede === 'Todas' ? null : C.NOMBRES_SEDES.indexOf(S.sede);
       const lista = P.cuentas.filter(c => c.clase !== 'ing').map(c => ({ c, v: idx == null ? c.v.reduce((a, b) => a + b, 0) : c.v[idx] })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 15);
       const nom = Object.fromEntries(C.LINEAS.map(L => [L.k, L.t])); nom.extra = 'No recurrente'; nom.capex = 'Activos fijos';
-      top = '<div class="card"><h3>Cuentas con mayor gasto del mes</h3><div class="tw"><table class="t"><tr><th>Cuenta</th><th>Valor</th><th>% ventas</th></tr>' +
+      top = '<div class="card"><h3>Cuentas con mayor gasto ' + (C.esAnual(S.mes) ? 'del año' : 'del mes') + '</h3><div class="tw"><table class="t"><tr><th>Cuenta</th><th>Valor</th><th>% ventas</th></tr>' +
         lista.map(x => '<tr><td>' + esc(x.c.nombre) + '<div class="mini">' + esc(x.c.cta || '') + ' · ' + esc(nom[x.c.clase] || x.c.clase) + '</div></td><td>' + fM(x.v) + '</td><td>' + fP(V.R.ing ? x.v / V.R.ing : null) + '</td></tr>').join('') + '</table></div></div>';
     }
     return '<section class="section" id="s-gas"><p class="eyebrow">' + num() + ' — Gastos</p><h2>Gastos por categoría</h2><div class="divider"></div>' +
@@ -560,18 +593,19 @@
   function metasSede(X, A, sede, emp, PL) {
     const ks = C.mesesPlan(S.ds), iMes = ks.indexOf(S.mes);
     const cap = S.ds.params ? C.capacidad(S.ds, sede) : null, real = C.real(S.ds, S.mes, sede);
-    const metaMes = iMes >= 0 ? X.M[iMes].ing : A.ing / 12, metaOcMes = iMes >= 0 && X.franjas ? X.M[iMes].ga / X.franjas : X.ocup;
+    const anual = C.esAnual(S.mes), nReal = anual && real ? real.meses : 0;
+    const metaMes = anual ? (real ? (C.keyParts(S.mes).y === PL.anio ? real.mesesKeys.reduce((a, kk) => a + X.M[ks.indexOf(kk)].ing, 0) : A.ing / 12 * nReal) : A.ing) : iMes >= 0 ? X.M[iMes].ing : A.ing / 12, metaOcMes = iMes >= 0 && X.franjas ? X.M[iMes].ga / X.franjas : X.ocup;
     let insReal = null; const IM = S.ds.params && S.ds.params.inscritosMes && S.ds.params.inscritosMes[S.mes];
     if (IM) { insReal = 0; (emp ? Object.values(IM) : [IM[sede] || {}]).forEach(cs => Object.values(cs).forEach(x => { insReal += +x.inscritos || 0; })); if (!insReal) insReal = null; }
     const card = (l, v, cap2) => '<div class="kpi"><div class="lab">' + l + '</div><div class="val">' + v + '</div><div class="cap">' + cap2 + '</div></div>';
     const hoyOc = cap ? (X.franjas ? cap.grupos / X.franjas : cap.ocupFranjas) : null, brecha = cap ? X.ocup - hoyOc : null;
-    const mesTxt = iMes >= 0 ? C.keyLabel(S.mes) : 'mes promedio';
+    const mesTxt = anual ? (real ? nReal + (nReal === 1 ? ' mes' : ' meses') + ' con informe' : 'año') : iMes >= 0 ? C.keyLabel(S.mes) : 'mes promedio';
     return '<h3 class="sub-h" style="margin-top:8px">Metas ' + PL.anio + ' de ' + esc(emp ? 'la empresa' : sede) + '</h3><div class="kpis metas">' +
       card('Meta de ocupación', fP(X.ocup), 'Promedio del año · ' + (cap ? 'hoy ' + fP(hoyOc) + (X.salones !== cap.salones ? ' sobre ' + fN(X.salones) + ' salones' : '') + (brecha > 0.005 ? ', faltan ' + nf1.format(brecha * 100) + ' puntos' : ', meta cumplida') : 'sin dato operativo')) +
       card('Meta de ingresos del año', fM(A.ing), fM(A.ing / 12) + ' al mes en promedio') +
       card('Meta de ingresos · ' + esc(mesTxt), fM(metaMes), real ? 'Real ' + esc(C.keyLabel(S.mes)) + ': ' + fM(real.ing) + ' (' + fP(real.ing / metaMes) + ' de la meta)' : 'Sin informe real del mes') +
       card('Meta de inscritos nuevos', fN(A.nue / 12) + ' al mes', fN(A.nue) + ' en el año' + (insReal != null ? ' · real ' + esc(C.keyLabel(S.mes, true)) + ': ' + fN(insReal) : '')) + '</div>' +
-      '<p class="note" style="margin:8px 0 18px">Metas del escenario elegido. El dato real es del mes seleccionado en el tablero (' + esc(C.keyLabel(S.mes)) + ')' + (iMes < 0 ? '; como ese mes no es de ' + PL.anio + ', se compara contra la meta mensual promedio.' : '.') + '</p>';
+      '<p class="note" style="margin:8px 0 18px">Metas del escenario elegido. El dato real es ' + (anual ? 'el acumulado de ' + esc(C.keyLabel(S.mes)) + (real && C.keyParts(S.mes).y !== PL.anio ? ', comparado contra la meta mensual promedio por el número de meses con informe.' : '.') : 'del mes seleccionado en el tablero (' + esc(C.keyLabel(S.mes)) + ')' + (iMes < 0 ? '; como ese mes no es de ' + PL.anio + ', se compara contra la meta mensual promedio.' : '.')) + '</p>';
   }
   function secPlanSede() {
     const PL = S.ds.plan; if (!PL) return '';
@@ -772,7 +806,7 @@
         'Los gastos fijos de sede quedaron en ' + fM(X.fijos) + ' contra ' + fM(B.fijos) + ' presupuestados' + (peor.d > 0 ? ', y el mayor sobrecosto está en ' + esc(peor.t) + ' (+' + fM(peor.d) + ')' : '') + '. ' +
         (B.promedio ? 'Como el presupuesto vigente es de 2027, en este mes se compara solo el gasto: los fijos contra el presupuesto mensual de cada sede y la pauta, el corporativo y los financieros contra el promedio mensual de 2027. Ingresos y utilidad se comparan desde enero de 2027.' : 'Los ingresos llegaron a ' + fP(X.ing / B.ing) + ' de la meta (' + fM(X.ing) + ' de ' + fM(B.ing) + ') y la utilidad de gestión fue ' + fM(X.uai) + ' contra ' + fM(B.uai) + ' presupuestados.');
     } else {
-      txt = 'Aún no hay informe real de ' + C.keyLabel(S.mes) + '. El presupuesto vigente para ' + esc(sedeTxt()) + ' es de ' + fM(B.gastos) + ' en gastos de operación (' + fM(B.fijos) + ' fijos de sede y ' + fM(B.pau) + ' de pauta) con una meta de ingresos de ' + fM(B.ing) + '.';
+      txt = (S.vista === 'plan' ? 'Para ' + C.keyLabel(S.mes) + ', el presupuesto vigente de ' : 'Aún no hay informe real de ' + C.keyLabel(S.mes) + '. El presupuesto vigente para ') + esc(sedeTxt()) + ' es de ' + fM(B.gastos) + ' en gastos de operación (' + fM(B.fijos) + ' fijos de sede y ' + fM(B.pau) + ' de pauta) con una meta de ingresos de ' + fM(B.ing) + '.';
     }
     let porSede = '';
     if (X && S.sede === 'Todas') {
@@ -852,6 +886,7 @@
   function leerCampos(root) {
     const errores = [];
     root.querySelectorAll('[data-p]').forEach(el => {
+      if (el.disabled) return;
       const [scope, ...path] = el.dataset.p.split('.'), t = el.dataset.t;
       const PR = S.ds.params;
       let obj = scope === 'g' ? PR.generales : scope === 'i' ? (PR.cursosInfo = PR.cursosInfo || {}) :
@@ -881,8 +916,8 @@
     const opt = C.NOMBRES_SEDES.map(n => '<option' + (n === s ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
     const pp = p.presupuestoPlan || {};
     const im = ((PR.inscritosMes || {})[S.mes] || {})[s] || {};
-    const cursos = '<div class="tw"><table class="t mini-t"><tr><th>Curso</th><th>Grupos activos</th><th>Estudiantes activos</th><th>Programados</th><th>Grupos iniciados ' + esc(C.keyLabel(S.mes, true)) + '</th><th>Inscritos ' + esc(C.keyLabel(S.mes, true)) + '</th></tr>' + C.CURSOS.map(([c, n]) => { const x = p.cursos[c] || {}, y = im[c] || {}; return '<tr><td>' + n + '</td><td><input data-p="s.cursos.' + c + '.grupos" data-t="int" value="' + (x.grupos || 0) + '"></td><td><input data-p="s.cursos.' + c + '.estudiantes" data-t="int" value="' + (x.estudiantes || 0) + '"></td><td><input data-p="s.cursos.' + c + '.programados" data-t="int" value="' + (x.programados || 0) + '"></td><td><input data-p="m.' + c + '.grupos" data-t="int" value="' + (y.grupos || 0) + '"></td><td><input data-p="m.' + c + '.inscritos" data-t="int" value="' + (y.inscritos || 0) + '"></td></tr>'; }).join('') + '</table></div>' +
-      '<p class="note">Los inscritos del mes corresponden al mes elegido en el tablero (' + esc(C.keyLabel(S.mes)) + '). Para cargar otro mes, cámbielo en el filtro Mes del tablero y vuelva a Parámetros.</p>';
+    const cursos = '<div class="tw"><table class="t mini-t"><tr><th>Curso</th><th>Grupos activos</th><th>Estudiantes activos</th><th>Programados</th><th>Grupos iniciados ' + esc(C.keyLabel(S.mes, true)) + '</th><th>Inscritos ' + esc(C.keyLabel(S.mes, true)) + '</th></tr>' + C.CURSOS.map(([c, n]) => { const x = p.cursos[c] || {}, y = im[c] || {}; return '<tr><td>' + n + '</td><td><input data-p="s.cursos.' + c + '.grupos" data-t="int" value="' + (x.grupos || 0) + '"></td><td><input data-p="s.cursos.' + c + '.estudiantes" data-t="int" value="' + (x.estudiantes || 0) + '"></td><td><input data-p="s.cursos.' + c + '.programados" data-t="int" value="' + (x.programados || 0) + '"></td><td><input data-p="m.' + c + '.grupos" data-t="int" value="' + (y.grupos || 0) + '"' + (C.esAnual(S.mes) ? ' disabled' : '') + '></td><td><input data-p="m.' + c + '.inscritos" data-t="int" value="' + (y.inscritos || 0) + '"' + (C.esAnual(S.mes) ? ' disabled' : '') + '></td></tr>'; }).join('') + '</table></div>' +
+      '<p class="note">' + (C.esAnual(S.mes) ? 'En el tablero está elegido todo el año: para cargar grupos iniciados e inscritos, elija un mes en el filtro Mes y vuelva a Parámetros.' : 'Los inscritos del mes corresponden al mes elegido en el tablero (' + esc(C.keyLabel(S.mes)) + '). Para cargar otro mes, cámbielo en el filtro Mes del tablero y vuelva a Parámetros.') + '</p>';
     const resumen = C.NOMBRES_SEDES.map(n => { const q = PR.sedes[n], v = A('vigente', n), b = A('base', n), fx = C.LINEAS_FIJAS.reduce((a, [k]) => a + (+q.presupuesto[k] || 0), 0); return '<tr class="click' + (n === s ? ' sel' : '') + '" data-psede="' + esc(n) + '"><td>' + esc(n) + '</td><td>' + q.salones + ' / ' + q.salonesPlan + ' / ' + q.salonesPosibles + '</td><td>' + q.gruposActivos + '</td><td>' + fN(q.estudiantesActivos) + '</td><td>' + fP(q.ocupPlan) + '</td><td>' + (q.kit ? 'Sí' : 'No') + '</td><td>' + fP2(q.incPrecio == null ? G.incPrecio : q.incPrecio) + '</td><td>' + fM(fx) + '</td><td class="' + (b.uai < 0 ? 'neg' : '') + '">' + fM(b.uai) + '</td><td class="' + (v.uai < 0 ? 'neg' : 'pos') + '">' + fM(v.uai) + '</td></tr>'; }).join('');
     const T = A('vigente', 'Todas');
     const lateralP = '<nav class="side-nav" id="snav"><a href="#" class="volver" id="pvolver2">‹ Volver al tablero</a><div class="side-label">Generales</div><a href="#pgen" data-sec="pgen" data-q="parametros generales">Parámetros generales</a><a href="#pcur" data-sec="pcur" data-q="cursos precio duracion">Cursos: precio y duración</a>' +
@@ -1541,42 +1576,8 @@
     const drop = $('#sdrop', cont), inp = $('#sfile', cont), prev = $('#sprev', cont);
     drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
     drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-    const elegir = fl => { const fs = Array.from(fl || []); if (fs.length === 1) leer(fs[0]); else if (fs.length > 1) leerVarios(fs); };
-    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); elegir(e.dataTransfer.files); });
-    inp.onchange = () => elegir(inp.files);
-    const leerArchivo = async file => {
-      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-      const rows = {}; wb.SheetNames.forEach(n => rows[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }));
-      return C.parseInforme(rows, file.name);
-    };
-    async function leerVarios(files) {
-      const prev = $('#prev', m);
-      if (!window.XLSX) { prev.innerHTML = '<p class="down">No se pudo cargar el lector de Excel. Revise la conexión e intente de nuevo.</p>'; return; }
-      const ok = [], mal = [];
-      for (let i = 0; i < files.length; i++) {
-        prev.innerHTML = '<p class="muted">Leyendo ' + (i + 1) + ' de ' + files.length + ': ' + esc(files[i].name) + '…</p>';
-        try { const p = await leerArchivo(files[i]); if (!p.periodo) throw new Error('no se detectó el mes; cárguelo solo para elegirlo'); ok.push({ f: files[i], p, T: C.completar(C.sumar(Object.values(p.sedes))) }); }
-        catch (e) { mal.push({ f: files[i], e: e.message }); }
-      }
-      ok.sort((a, b) => a.p.periodo < b.p.periodo ? -1 : 1);
-      const rep = ok.map(x => x.p.periodo).filter((k, i, a) => a.indexOf(k) !== i);
-      prev.innerHTML = '<table class="t"><tr><th>Mes</th><th>Archivo</th><th>Sedes</th><th>Ingresos</th><th>Utilidad</th><th>Cuadre</th></tr>' +
-        ok.map(x => '<tr><td>' + esc(nombreMes(x.p.periodo)) + ((S.ds.reales || {})[x.p.periodo] ? ' <span class="muted">(reemplaza)</span>' : '') + '</td><td style="text-align:left">' + esc(x.f.name) + '</td><td>' + x.p.sedesDetectadas + '</td><td>' + fM(x.T.ing) + '</td><td>' + fM(x.T.uai) + '</td><td class="' + (x.p.control.cuadra ? 'up' : 'down') + '">' + (x.p.control.cuadra ? 'Cuadra' : 'No cuadra') + '</td></tr>').join('') + '</table>' +
-        (mal.length ? '<p class="down" style="font-size:13px">No se pueden cargar: ' + mal.map(x => esc(x.f.name) + ' (' + esc(x.e) + ')').join('; ') + '.</p>' : '') +
-        (rep.length ? '<p class="down" style="font-size:13px">Hay más de un archivo para ' + rep.map(k => esc(nombreMes(k))).join(', ') + ': se usará el último de la lista.</p>' : '') +
-        (ok.some(x => x.p.control.sinClase.length) ? '<p class="down" style="font-size:13px">Cuentas sin clasificar: ' + esc(ok.filter(x => x.p.control.sinClase.length).map(x => nombreMes(x.p.periodo) + ': ' + x.p.control.sinClase.join(', ')).join(' · ')) + '</p>' : '') +
-        (ok.length ? '<div class="row-actions"><button class="btn" id="incv">Incorporar ' + ok.length + (ok.length === 1 ? ' mes' : ' meses') + ' y guardar</button></div>' : '');
-      if (!ok.length) return;
-      $('#incv', m).onclick = async () => {
-        for (const x of ok) C.incorporar(S.ds, x.p, x.p.periodo, x.f.name);
-        if (S.db.ok) { S.dirty = true; await guardarAhora(); } else await descargarRespaldo();
-        S.mes = ok[ok.length - 1].p.periodo;
-        const lista = ok.map(x => nombreMes(x.p.periodo)).join(', ');
-        prev.innerHTML = S.db.ok ? (S.db.estado === 'guardado' ? '<p class="up">Se incorporaron ' + esc(lista) + ' y quedaron guardados en la base de datos. Ya los ven todos los que entren con la clave.</p>' : '<p class="down">Se incorporaron los meses pero no se pudo guardar: ' + esc(S.db.msg || '') + '</p>')
-          : '<p class="up">Se incorporaron ' + esc(lista) + ' y se descargó <b>dataset.json</b> cifrado.</p><p>Para que todos lo vean en el link:</p>' + pasosPublicar;
-        render();
-      };
-    }
+    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) leer(e.dataTransfer.files[0]); });
+    inp.onchange = () => inp.files[0] && leer(inp.files[0]);
     async function leer(file) {
       if (!window.XLSX) { prev.innerHTML = '<p class="down">No se pudo cargar el lector de Excel. Revise la conexión e intente de nuevo.</p>'; return; }
       prev.innerHTML = '<p class="muted">Leyendo ' + esc(file.name) + '… puede tardar unos segundos.</p>';
@@ -1662,7 +1663,7 @@
       $('#incv', m).onclick = async () => {
         for (const x of ok) C.incorporar(S.ds, x.p, x.p.periodo, x.f.name);
         if (S.db.ok) { S.dirty = true; await guardarAhora(); } else await descargarRespaldo();
-        S.mes = ok[ok.length - 1].p.periodo;
+        fijarMes(ok[ok.length - 1].p.periodo);
         const lista = ok.map(x => nombreMes(x.p.periodo)).join(', ');
         prev.innerHTML = S.db.ok ? (S.db.estado === 'guardado' ? '<p class="up">Se incorporaron ' + esc(lista) + ' y quedaron guardados en la base de datos. Ya los ven todos los que entren con la clave.</p>' : '<p class="down">Se incorporaron los meses pero no se pudo guardar: ' + esc(S.db.msg || '') + '</p>')
           : '<p class="up">Se incorporaron ' + esc(lista) + ' y se descargó <b>dataset.json</b> cifrado.</p><p>Para que todos lo vean en el link:</p>' + pasosPublicar;
@@ -1688,7 +1689,7 @@
           const k = C.keyOf(+$('#py', m).value, +$('#pm', m).value);
           C.incorporar(S.ds, p, k, file.name);
           if (S.db.ok) { S.dirty = true; await guardarAhora(); } else await descargarRespaldo();
-          S.mes = k;
+          fijarMes(k);
           prev.innerHTML = S.db.ok ? (S.db.estado === 'guardado' ? '<p class="up">Se incorporó ' + esc(nombreMes(k)) + ' y quedó guardado en la base de datos. Ya lo ven todos los que entren con la clave.</p>' : '<p class="down">Se incorporó ' + esc(nombreMes(k)) + ' pero no se pudo guardar: ' + esc(S.db.msg || '') + '</p>')
             : '<p class="up">Se incorporó ' + esc(nombreMes(k)) + ' y se descargó <b>dataset.json</b> cifrado.</p><p>Para que todos lo vean en el link:</p>' + pasosPublicar;
           render();
@@ -1729,7 +1730,7 @@
       const k = b.dataset.del;
       if (!window.confirm('¿Quitar ' + nombreMes(k) + ' del tablero? El cambio se guarda para todos.')) return;
       delete S.ds.reales[k];
-      const r = C.mesesReales(S.ds); S.mes = r.length ? r[r.length - 1] : C.mesesPlan(S.ds)[0];
+      if (S.mes === k) fijarMes();
       if (S.db.ok) { S.dirty = true; await guardarAhora(); } else await descargarRespaldo();
       m.remove(); render(); toast(S.db.ok ? 'Mes quitado y guardado.' : 'Mes quitado. Suba el dataset.json descargado a GitHub para publicarlo.', 6000);
     });

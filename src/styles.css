@@ -381,3 +381,11 @@ select.pl-in { text-align: left; width: auto; }
 a.lnk { color: var(--df-ink); text-decoration: none; border-bottom: 1px dotted #9DBBF5; } a.lnk:hover { color: var(--df-blue); }
 @media (min-width: 1025px) { .tw.tw-x { overflow-x: auto; } .tw.tw-x table.t th { position: static; } main:has(.sim-top) table.t th { top: var(--simtop, 56px); } }
 .tw.tw-x table.t td, .tw.tw-x table.t th { padding: 8px 9px; font-size: 12px; }
+
+/* filtros del tablero: vista real/plan, año y mes */
+.seg-full { display: flex; width: 100%; }
+.seg-full .seg-b { flex: 1; padding: 8px 6px; }
+.seg-b:disabled { opacity: .45; cursor: not-allowed; }
+.sfield-2 { display: grid; grid-template-columns: 84px 1fr; gap: 8px; }
+.sfield-2 > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.sfield-2 select { width: 100%; }
