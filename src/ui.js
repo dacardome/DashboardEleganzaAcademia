@@ -164,9 +164,9 @@
       '<div class="sfield"><label for="fmes">Mes</label><select id="fmes">' + optsMes + '</select></div>' +
       '<div class="sfield"><label for="fesc">Comparar con</label><select id="fesc">' + optsEsc + '</select></div></div>' +
       navTablero(ds) +
-      '<div class="side-foot"><button class="btn small block solo-movil" id="bcargar2">Cargar informe</button>' +
+      '<div class="side-foot"><button class="btn small block solo-movil" id="bcargar2">Cargar informes</button>' +
       '<button class="sbtn abrir-plan">Plan 2027 y metas</button><button class="sbtn abrir-sim">Simulador 2027</button>' + (ds.params ? '<button class="sbtn" id="bparam">Parámetros</button>' : '') + '<button class="sbtn" id="bconf">Configuración</button></div>';
-    $('#app').innerHTML = shell('Tablero financiero', lateral, ctx + '</div><button class="btn small solo-escritorio" id="bcargar">Cargar informe</button><div style="display:none">',
+    $('#app').innerHTML = shell('Tablero financiero', lateral, ctx + '</div><button class="btn small solo-escritorio" id="bcargar">Cargar informes</button><div style="display:none">',
       (!S.db.ok && S.dirty ? '<div class="aviso aviso-top">' + esc(S.db.motivo) + ' Los cambios quedan solo en este navegador. <a href="#" id="bguardar2">Descargar respaldo (dataset.json)</a></div>' : '') +
       hero(V) + '<main>' + kpis(V) + (nsec = 0, '') + secResultados(V) + secPresupuesto(V) + secGastos(V) + secTendencia() + secSedes() + secCapacidad() + secCursos() + '</main>' + footer());
     activarShell(true);
@@ -1541,8 +1541,42 @@
     const drop = $('#sdrop', cont), inp = $('#sfile', cont), prev = $('#sprev', cont);
     drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
     drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) leer(e.dataTransfer.files[0]); });
-    inp.onchange = () => inp.files[0] && leer(inp.files[0]);
+    const elegir = fl => { const fs = Array.from(fl || []); if (fs.length === 1) leer(fs[0]); else if (fs.length > 1) leerVarios(fs); };
+    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); elegir(e.dataTransfer.files); });
+    inp.onchange = () => elegir(inp.files);
+    const leerArchivo = async file => {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      const rows = {}; wb.SheetNames.forEach(n => rows[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }));
+      return C.parseInforme(rows, file.name);
+    };
+    async function leerVarios(files) {
+      const prev = $('#prev', m);
+      if (!window.XLSX) { prev.innerHTML = '<p class="down">No se pudo cargar el lector de Excel. Revise la conexión e intente de nuevo.</p>'; return; }
+      const ok = [], mal = [];
+      for (let i = 0; i < files.length; i++) {
+        prev.innerHTML = '<p class="muted">Leyendo ' + (i + 1) + ' de ' + files.length + ': ' + esc(files[i].name) + '…</p>';
+        try { const p = await leerArchivo(files[i]); if (!p.periodo) throw new Error('no se detectó el mes; cárguelo solo para elegirlo'); ok.push({ f: files[i], p, T: C.completar(C.sumar(Object.values(p.sedes))) }); }
+        catch (e) { mal.push({ f: files[i], e: e.message }); }
+      }
+      ok.sort((a, b) => a.p.periodo < b.p.periodo ? -1 : 1);
+      const rep = ok.map(x => x.p.periodo).filter((k, i, a) => a.indexOf(k) !== i);
+      prev.innerHTML = '<table class="t"><tr><th>Mes</th><th>Archivo</th><th>Sedes</th><th>Ingresos</th><th>Utilidad</th><th>Cuadre</th></tr>' +
+        ok.map(x => '<tr><td>' + esc(nombreMes(x.p.periodo)) + ((S.ds.reales || {})[x.p.periodo] ? ' <span class="muted">(reemplaza)</span>' : '') + '</td><td style="text-align:left">' + esc(x.f.name) + '</td><td>' + x.p.sedesDetectadas + '</td><td>' + fM(x.T.ing) + '</td><td>' + fM(x.T.uai) + '</td><td class="' + (x.p.control.cuadra ? 'up' : 'down') + '">' + (x.p.control.cuadra ? 'Cuadra' : 'No cuadra') + '</td></tr>').join('') + '</table>' +
+        (mal.length ? '<p class="down" style="font-size:13px">No se pueden cargar: ' + mal.map(x => esc(x.f.name) + ' (' + esc(x.e) + ')').join('; ') + '.</p>' : '') +
+        (rep.length ? '<p class="down" style="font-size:13px">Hay más de un archivo para ' + rep.map(k => esc(nombreMes(k))).join(', ') + ': se usará el último de la lista.</p>' : '') +
+        (ok.some(x => x.p.control.sinClase.length) ? '<p class="down" style="font-size:13px">Cuentas sin clasificar: ' + esc(ok.filter(x => x.p.control.sinClase.length).map(x => nombreMes(x.p.periodo) + ': ' + x.p.control.sinClase.join(', ')).join(' · ')) + '</p>' : '') +
+        (ok.length ? '<div class="row-actions"><button class="btn" id="incv">Incorporar ' + ok.length + (ok.length === 1 ? ' mes' : ' meses') + ' y guardar</button></div>' : '');
+      if (!ok.length) return;
+      $('#incv', m).onclick = async () => {
+        for (const x of ok) C.incorporar(S.ds, x.p, x.p.periodo, x.f.name);
+        if (S.db.ok) { S.dirty = true; await guardarAhora(); } else await descargarRespaldo();
+        S.mes = ok[ok.length - 1].p.periodo;
+        const lista = ok.map(x => nombreMes(x.p.periodo)).join(', ');
+        prev.innerHTML = S.db.ok ? (S.db.estado === 'guardado' ? '<p class="up">Se incorporaron ' + esc(lista) + ' y quedaron guardados en la base de datos. Ya los ven todos los que entren con la clave.</p>' : '<p class="down">Se incorporaron los meses pero no se pudo guardar: ' + esc(S.db.msg || '') + '</p>')
+          : '<p class="up">Se incorporaron ' + esc(lista) + ' y se descargó <b>dataset.json</b> cifrado.</p><p>Para que todos lo vean en el link:</p>' + pasosPublicar;
+        render();
+      };
+    }
     async function leer(file) {
       if (!window.XLSX) { prev.innerHTML = '<p class="down">No se pudo cargar el lector de Excel. Revise la conexión e intente de nuevo.</p>'; return; }
       prev.innerHTML = '<p class="muted">Leyendo ' + esc(file.name) + '… puede tardar unos segundos.</p>';
@@ -1592,23 +1626,55 @@
   const pasosPublicar = '<ol class="steps-list"><li>En GitHub abra el repositorio <b>DashboardEleganzaAcademia</b> › carpeta <b>data</b>.</li><li><b>Add file › Upload files</b> y suba el <b>dataset.json</b> que se acaba de descargar (reemplaza el anterior).</li><li>Pulse <b>Commit changes</b>. Vercel publica solo en uno o dos minutos.</li></ol>';
 
   function modalCargar() {
-    const m = modal('<h3>Cargar informe a socios</h3><p class="muted">Arrastre el Excel del informe consolidado por sedes tal como lo envía contabilidad. El mes se toma del nombre del archivo o de la hoja; revíselo antes de guardar. Si el mes ya existe, se reemplaza. Al incorporarlo queda guardado en la base de datos.</p>' +
-      '<label class="drop" id="drop">Arrastre aquí el archivo .xlsx o haga clic para buscarlo<input type="file" id="file" accept=".xlsx,.xls,.xlsm" hidden></label><div id="prev"></div>' +
+    const m = modal('<h3>Cargar informes a socios</h3><p class="muted">Arrastre uno o varios Excel del informe consolidado por sedes tal como los envía contabilidad (puede seleccionar todos los meses a la vez). El mes se toma del nombre del archivo o de la hoja; revíselo antes de guardar. Si un mes ya existe, se reemplaza. Al incorporarlos quedan guardados en la base de datos.</p>' +
+      '<label class="drop" id="drop">Arrastre aquí los archivos .xlsx o haga clic para buscarlos<input type="file" id="file" accept=".xlsx,.xls,.xlsm" multiple hidden></label><div id="prev"></div>' +
       '<div class="row-actions"><button class="btn ghost" id="mx">Cerrar</button></div>');
     $('#mx', m).onclick = () => m.remove();
     const drop = $('#drop', m), inp = $('#file', m);
     drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
     drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) leer(e.dataTransfer.files[0]); });
-    inp.onchange = () => inp.files[0] && leer(inp.files[0]);
+    const elegir = fl => { const fs = Array.from(fl || []); if (fs.length === 1) leer(fs[0]); else if (fs.length > 1) leerVarios(fs); };
+    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); elegir(e.dataTransfer.files); });
+    inp.onchange = () => elegir(inp.files);
+    const leerArchivo = async file => {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      const rows = {}; wb.SheetNames.forEach(n => rows[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }));
+      return C.parseInforme(rows, file.name);
+    };
+    async function leerVarios(files) {
+      const prev = $('#prev', m);
+      if (!window.XLSX) { prev.innerHTML = '<p class="down">No se pudo cargar el lector de Excel. Revise la conexión e intente de nuevo.</p>'; return; }
+      const ok = [], mal = [];
+      for (let i = 0; i < files.length; i++) {
+        prev.innerHTML = '<p class="muted">Leyendo ' + (i + 1) + ' de ' + files.length + ': ' + esc(files[i].name) + '…</p>';
+        try { const p = await leerArchivo(files[i]); if (!p.periodo) throw new Error('no se detectó el mes; cárguelo solo para elegirlo'); ok.push({ f: files[i], p, T: C.completar(C.sumar(Object.values(p.sedes))) }); }
+        catch (e) { mal.push({ f: files[i], e: e.message }); }
+      }
+      ok.sort((a, b) => a.p.periodo < b.p.periodo ? -1 : 1);
+      const rep = ok.map(x => x.p.periodo).filter((k, i, a) => a.indexOf(k) !== i);
+      prev.innerHTML = '<table class="t"><tr><th>Mes</th><th>Archivo</th><th>Sedes</th><th>Ingresos</th><th>Utilidad</th><th>Cuadre</th></tr>' +
+        ok.map(x => '<tr><td>' + esc(nombreMes(x.p.periodo)) + ((S.ds.reales || {})[x.p.periodo] ? ' <span class="muted">(reemplaza)</span>' : '') + '</td><td style="text-align:left">' + esc(x.f.name) + '</td><td>' + x.p.sedesDetectadas + '</td><td>' + fM(x.T.ing) + '</td><td>' + fM(x.T.uai) + '</td><td class="' + (x.p.control.cuadra ? 'up' : 'down') + '">' + (x.p.control.cuadra ? 'Cuadra' : 'No cuadra') + '</td></tr>').join('') + '</table>' +
+        (mal.length ? '<p class="down" style="font-size:13px">No se pueden cargar: ' + mal.map(x => esc(x.f.name) + ' (' + esc(x.e) + ')').join('; ') + '.</p>' : '') +
+        (rep.length ? '<p class="down" style="font-size:13px">Hay más de un archivo para ' + rep.map(k => esc(nombreMes(k))).join(', ') + ': se usará el último de la lista.</p>' : '') +
+        (ok.some(x => x.p.control.sinClase.length) ? '<p class="down" style="font-size:13px">Cuentas sin clasificar: ' + esc(ok.filter(x => x.p.control.sinClase.length).map(x => nombreMes(x.p.periodo) + ': ' + x.p.control.sinClase.join(', ')).join(' · ')) + '</p>' : '') +
+        (ok.length ? '<div class="row-actions"><button class="btn" id="incv">Incorporar ' + ok.length + (ok.length === 1 ? ' mes' : ' meses') + ' y guardar</button></div>' : '');
+      if (!ok.length) return;
+      $('#incv', m).onclick = async () => {
+        for (const x of ok) C.incorporar(S.ds, x.p, x.p.periodo, x.f.name);
+        if (S.db.ok) { S.dirty = true; await guardarAhora(); } else await descargarRespaldo();
+        S.mes = ok[ok.length - 1].p.periodo;
+        const lista = ok.map(x => nombreMes(x.p.periodo)).join(', ');
+        prev.innerHTML = S.db.ok ? (S.db.estado === 'guardado' ? '<p class="up">Se incorporaron ' + esc(lista) + ' y quedaron guardados en la base de datos. Ya los ven todos los que entren con la clave.</p>' : '<p class="down">Se incorporaron los meses pero no se pudo guardar: ' + esc(S.db.msg || '') + '</p>')
+          : '<p class="up">Se incorporaron ' + esc(lista) + ' y se descargó <b>dataset.json</b> cifrado.</p><p>Para que todos lo vean en el link:</p>' + pasosPublicar;
+        render();
+      };
+    }
     async function leer(file) {
       const prev = $('#prev', m);
       if (!window.XLSX) { prev.innerHTML = '<p class="down">No se pudo cargar el lector de Excel. Revise la conexión e intente de nuevo.</p>'; return; }
       prev.innerHTML = '<p class="muted">Leyendo ' + esc(file.name) + '…</p>';
       try {
-        const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-        const rows = {}; wb.SheetNames.forEach(n => rows[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }));
-        const p = C.parseInforme(rows, file.name);
+        const p = await leerArchivo(file);
         const T = C.completar(C.sumar(Object.values(p.sedes)));
         const anios = [2025, 2026, 2027, 2028];
         const per = p.periodo ? C.keyParts(p.periodo) : { y: 2026, m: 1 };
