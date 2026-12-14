@@ -191,7 +191,7 @@
       '<button class="sbtn abrir-plan">Plan 2027 y metas</button><button class="sbtn abrir-sim">Simulador 2027</button>' + (ds.params ? '<button class="sbtn" id="bparam">Parámetros</button>' : '') + '<button class="sbtn" id="bconf">Configuración</button></div>';
     $('#app').innerHTML = shell('Tablero financiero', lateral, ctx + '</div><button class="btn small solo-escritorio" id="bcargar">Cargar informes</button><div style="display:none">',
       (!S.db.ok && S.dirty ? '<div class="aviso aviso-top">' + esc(S.db.motivo) + ' Los cambios quedan solo en este navegador. <a href="#" id="bguardar2">Descargar respaldo (dataset.json)</a></div>' : '') +
-      hero(V) + '<main>' + kpis(V) + (nsec = 0, '') + secResultados(V) + secPresupuesto(V) + secGastos(V) + secTendencia() + secSedes() + secCapacidad() + secCursos() + '</main>' + footer());
+      hero(V) + '<main>' + kpis(V) + (nsec = 0, '') + secResultados(V) + secPresupuesto(V) + secGastos(V) + secSocios(V) + secTendencia() + secSedes() + secCapacidad() + secCursos() + '</main>' + footer());
     activarShell(true);
     $('#fsede').onchange = e => { S.sede = e.target.value; render(); };
     $('#fmes').onchange = e => { S.mesSel = e.target.value === 'AN' ? 'AN' : +e.target.value; render(); };
@@ -212,12 +212,12 @@
   // ------------------------------------------------------------ navegación lateral (distribución tipo documentación)
   const NAV = [
     ['Resumen', [['s-top', 'Resumen']]],
-    ['Resultados', [['s-res', 'Estado de resultados'], ['s-pre', 'Presupuesto vs ejecución'], ['s-gas', 'Gastos'], ['s-ten', 'Tendencia']]],
+    ['Resultados', [['s-res', 'Estado de resultados'], ['s-pre', 'Presupuesto vs ejecución'], ['s-gas', 'Gastos'], ['s-soc', 'Pagos a socios'], ['s-ten', 'Tendencia']]],
     ['Sedes y cursos', [['s-sed', 'Resultado por sede'], ['s-cap', 'Capacidad y ocupación'], ['s-cur', 'Detalle por curso']]],
     ['Plan 2027', [['v-plan', 'Plan 2027 y metas'], ['s-sim', 'Simulador de escenarios']]]
   ];
   function navTablero(ds) {
-    const existe = id => id === 's-top' || (ds.params ? id !== 's-cri' : !['s-cap', 's-pre', 's-cur'].includes(id));
+    const existe = id => id === 's-top' || (id === 's-soc' ? Object.values(ds.reales || {}).some(r => r.participacion) : null) || (id !== 's-soc') && (ds.params ? id !== 's-cri' : !['s-cap', 's-pre', 's-cur'].includes(id));
     let n = 0;
     return '<nav class="side-nav" id="snav">' + NAV.map(([g, items]) => {
       const its = items.filter(([id]) => existe(id));
@@ -375,6 +375,17 @@
     if (X) {
       const extra = [['Adecuaciones extraordinarias (no recurrentes)', 'extra'], ['Compra de activos fijos (informativo)', 'capex'], ['Utilidad neta socios según el informe', 'socios']];
       rows += extra.map(([t, k]) => '<tr class="det"><td>' + t + '</td>' + cols.map(c => c[3] === 'X' && c[2] !== 'var' ? '<td class="' + (X[k] < 0 ? 'neg' : '') + '">' + fM(X[k]) + '</td>' : c[3] === 'Rp' && c[2] !== 'var' && Rp ? '<td class="' + (Rp[k] < 0 ? 'neg' : '') + '">' + fM(Rp[k]) + '</td>' : '<td></td>').join('') + '</tr>').join('');
+      // retiros por pagos a socios de sede (hoja PARTICIPACION del informe)
+      const kX = S.mes, kR = V.kPrev, PX = V.R ? C.pagosSocios(S.ds, kX, S.sede) : null, PR = V.R && Rp && kR ? C.pagosSocios(S.ds, kR, S.sede) : null;
+      if (PX && PX.conDatos) {
+        const lin = [['Participación de socios de sede', 'part', -1, 'det'], ['&nbsp;&nbsp;Pagos a socios (80% de los saldos positivos)', 'pago', 1, 'det'], ['&nbsp;&nbsp;Provisión 20% retenida por la empresa', 'prov', 1, 'det'], ['&nbsp;&nbsp;Socios con sedes en rojo, sin pago', 'rojo', 1, 'det'],
+          ['Utilidad para CEINDER', 'ceinder', 1, 'sub'], ['Queda en la empresa después de pagar a socios', 'queda', 1, 'sub']];
+        rows += lin.map(([t, k, sg, cl]) => '<tr class="' + cl + '"><td>' + t + '</td>' + cols.map(c => {
+          const o = c[3] === 'X' && c[2] !== 'var' ? PX : c[3] === 'Rp' && c[2] !== 'var' && PR && PR.conDatos ? PR : null;
+          const v = o ? sg * o[k] : null;
+          return o ? '<td class="' + (v < 0 ? 'neg' : '') + '">' + fM(v) + '</td>' : '<td></td>';
+        }).join('') + '</tr>').join('');
+      }
     }
     const head = '<tr><th>Concepto</th>' + cols.map(c => '<th>' + esc(c[0]) + '</th>').join('') + '</tr>';
     return '<section class="section" id="s-res"><p class="eyebrow">' + num() + ' — Resultados ' + (C.esAnual(S.mes) ? 'del año' : 'del mes') + '</p><h2>Estado de resultados de gestión</h2><div class="divider"></div>' +
@@ -502,6 +513,31 @@
     return '<section class="section" id="s-gas"><p class="eyebrow">' + num() + ' — Gastos</p><h2>Gastos por categoría</h2><div class="divider"></div>' +
       '<div class="grid g2"><div class="card" style="padding:0"><div class="tw"><table class="t"><tr><th>Categoría</th>' + (ref ? '<th>' + (V.P ? 'Plan' : esc(nombreMes(V.kPrev))) + '</th>' : '') + '<th>' + esc(nombreMes(S.mes)) + (V.R ? '' : ' · plan') + '</th><th>% ventas</th>' + (ref ? '<th>Var.</th>' : '') + '</tr>' + rows + '</table></div>' +
       (ref ? '<p class="note" style="padding:0 16px 14px">La línea negra en cada barra marca el valor de referencia (' + refN.toLowerCase() + ').</p>' : '') + '</div>' + (top || '<div></div>') + '</div></section>';
+  }
+
+  function secSocios(V) {
+    if (!V.R) return '';
+    const A = C.pagosSocios(S.ds, S.mes, S.sede); if (!A.conDatos) return '';
+    const B = V.Rp && V.kPrev ? C.pagosSocios(S.ds, V.kPrev, S.sede) : null, hayB = B && B.conDatos;
+    const anual = C.esAnual(S.mes), nA = nombreMes(S.mes), nB = hayB ? nombreMes(V.kPrev) : '';
+    const porB = hayB ? Object.fromEntries(B.socios.map(x => [x.socio, x])) : {};
+    const filas = A.socios.map(x => {
+      const b = porB[x.socio];
+      return '<tr><td>' + esc(x.socio) + '<div class="mini">' + esc(Object.keys(x.sedes).join(', ')) + '</div></td>' +
+        (hayB ? '<td>' + fM(b ? b.pago : 0) + '</td>' : '') +
+        '<td class="' + (x.part < 0 ? 'neg' : '') + '">' + fM(x.part) + '</td><td>' + fM(x.pago) + '</td><td>' + fM(x.pago / 2) + '</td><td>' + fM(x.pago / 2) + '</td><td class="' + (x.rojo < 0 ? 'neg' : '') + '">' + fM(x.rojo) + '</td></tr>';
+    }).join('');
+    const tot = '<tr class="tot"><td>Total socios de sede</td>' + (hayB ? '<td>' + fM(B.pago) + '</td>' : '') + '<td class="' + (A.part < 0 ? 'neg' : '') + '">' + fM(A.part) + '</td><td>' + fM(A.pago) + '</td><td>' + fM(A.pago / 2) + '</td><td>' + fM(A.pago / 2) + '</td><td class="' + (A.rojo < 0 ? 'neg' : '') + '">' + fM(A.rojo) + '</td></tr>';
+    const head = '<tr><th>Socio</th>' + (hayB ? '<th>A pagar ' + esc(nB) + '</th>' : '') + '<th>Participación ' + esc(nA) + '</th><th>A pagar (80%)</th><th>Primer 40%</th><th>Segundo 40%</th><th>En rojo, sin pago</th></tr>';
+    const pctU = A.util ? A.pago / A.util : null;
+    const ins = '<div class="insight"><h4>Lectura</h4><p>' + (anual ? 'En ' + esc(C.keyLabel(S.mes)) + ' (' + A.meses + ' meses con informe)' : 'En ' + esc(nA)) + ', la utilidad neta a socios ' + (S.sede === 'Todas' ? 'de la red' : 'de ' + esc(S.sede)) + ' fue de ' + fM(A.util) +
+      '. Los socios cuyas sedes dieron utilidad tienen una participación de ' + fM(A.pos) + ': se les liquida el 80%, ' + fM(A.pago) + ', en dos pagos de 40%, y la empresa retiene el 20%, ' + fM(A.prov) + '. ' +
+      (A.rojo < 0 ? 'Los socios con sedes en pérdida suman ' + fM(A.rojo) + ' que no reciben pago; ese faltante lo absorbe CEINDER. ' : '') +
+      'Neto, la participación de socios es ' + fM(A.part) + ', la utilidad de CEINDER ' + fM(A.ceinder) + ' y, después de los pagos, quedan en la empresa ' + fM(A.queda) + (A.util > 0 ? ' (' + fP(A.queda / A.util) + ' de la utilidad)' : '') + '.</p>' +
+      '<p class="mini" style="margin-top:10px">El informe registra la liquidación (40/40/20), no el dinero efectivamente entregado: la columna "Dinero entregado a socios" casi siempre está vacía. Las hojas individuales de cada socio agrupan algunas sedes de forma distinta, por eso el pago de un mes puede diferir en algunos millones de esas hojas.</p></div>';
+    return '<section class="section" id="s-soc"><p class="eyebrow">' + num() + ' — Socios de sede</p><h2>Retiros por pagos a socios</h2><div class="divider"></div>' +
+      '<p class="lead">Participación de cada socio de sede sobre la utilidad neta a socios del informe. Si en un mes la suma de sus sedes da negativa, no recibe pago.</p>' +
+      '<div class="grid g-side"><div class="card" style="padding:0"><div class="tw"><table class="t">' + head + filas + tot + '</table></div></div>' + ins + '</div></section>';
   }
 
   // ------------------------------------------------------------ 05 plan 2027

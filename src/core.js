@@ -124,6 +124,64 @@
     return null;
   }
 
+
+  // ------------------------------------------------------------------ 3b. participación de socios de sede
+  // Nombres de sede en la hoja PARTICIPACION del informe -> nombres del tablero
+  const ALIAS_PART = { 'BUENAVENTURA': 'Buenaventura', 'CALI CORDOBA': 'Cali Córdoba', 'CALI TEQUEDAMA': 'Cali Tequendama', 'CALI TEQUENDAMA': 'Cali Tequendama', 'CARTAGENA': 'Cartagena',
+    'CHAPINERO': 'Chapinero', 'IBAGUE': 'Ibagué', 'ITAGUI': 'Itagüí', 'KENEDY': 'Kennedy', 'KENNEDY': 'Kennedy', 'PASTO': 'Pasto', 'SINCELEJO': 'Sincelejo', 'SOACHA': 'Soacha', 'SUBA': 'Suba',
+    'MEDELLIN': 'Medellín', 'BARRANQUILLA': 'Barranquilla', 'VALLEDUPAR': 'Valledupar', 'BARRANCABERMEJA': 'Barrancabermeja', 'MONTERIA': 'Montería', 'PEREIRA': 'Pereira Centro',
+    'PEREIRA CENTRO': 'Pereira Centro', 'JAMUNDI': 'Jamundí', 'CALI NORTE': 'Cali Norte', 'FONTIBON': 'Fontibón', 'PEREIRA SEDE 2': 'Pereira Batallón', 'PEREIRA BATALLON': 'Pereira Batallón',
+    'VENECIA': 'Venecia', 'ZIPAQUIRA': 'Zipaquirá' };
+  /**
+   * Hoja PARTICIPACION del informe: porcentaje de cada socio de sede (distinto de CEINDER) en cada sede.
+   * Devuelve { socios: [...], sedes: { sede: { socio: pct } } } o null si la hoja no está.
+   */
+  function parseParticipacion(rowsBySheet) {
+    const nombre = Object.keys(rowsBySheet).find(n => norm(n) === 'PARTICIPACION'); if (!nombre) return null;
+    const rows = rowsBySheet[nombre];
+    const hi = rows.findIndex(r => r && norm(r[0]) === 'SEDE' && r.some(v => norm(v).startsWith('UTILIDAD'))); if (hi < 0) return null;
+    const H = rows[hi], cols = [];
+    H.forEach((h, j) => { const n = String(h == null ? '' : h).trim(), t = norm(n); if (!n || j === 0 || t.startsWith('UTILIDAD') || t === 'CEINDER' || t === 'SIN VENDER' || t.startsWith('TOTAL')) return; cols.push({ j, socio: n.replace(/\s+/g, ' ') }); });
+    const sedes = {};
+    for (let i = hi + 1; i < rows.length; i++) {
+      const r = rows[i] || [], sede = ALIAS_PART[norm(r[0])]; if (!sede) continue;
+      const m = {}; for (const c of cols) { const v = num(r[c.j]); if (v > 0 && v <= 1) m[c.socio] = v; }
+      sedes[sede] = m;
+    }
+    return { socios: cols.map(c => c.socio), sedes };
+  }
+  /**
+   * Pagos a socios de sede de un mes (o del año): la participación de cada socio es su % de la utilidad neta a socios de cada sede;
+   * se le paga el 80% (40% al mes siguiente y 40% después) y la empresa provisiona el 20%. Si la participación neta del socio
+   * en el mes es negativa, no hay pago y queda como saldo en rojo.
+   */
+  function pagosSocios(ds, k, sede) {
+    const ks = esAnual(k) ? mesesReales(ds).filter(x => keyParts(x).y === keyParts(k).y) : [k];
+    const por = {}; let util = 0, part = 0, conDatos = 0;
+    for (const kk of ks) {
+      const P = ds.reales && ds.reales[kk]; if (!P) continue;
+      const sedesUsar = sede === 'Todas' ? Object.keys(P.sedes) : [sede];
+      for (const s of sedesUsar) util += (P.sedes[s] && P.sedes[s].socios) || 0;
+      if (!P.participacion) continue; conDatos++;
+      const mes = {};
+      for (const s of sedesUsar) {
+        const pct = P.participacion.sedes[s] || {}, u = (P.sedes[s] && P.sedes[s].socios) || 0;
+        for (const [socio, p] of Object.entries(pct)) {
+          const v = u * p; part += v;
+          const o = mes[socio] = mes[socio] || { neto: 0, sedes: {} }; o.neto += v; o.sedes[s] = p;
+        }
+      }
+      for (const [socio, o] of Object.entries(mes)) {
+        const a = por[socio] = por[socio] || { socio, part: 0, pago: 0, rojo: 0, sedes: {} };
+        a.part += o.neto; if (o.neto > 0) a.pago += o.neto * 0.8; else a.rojo += o.neto;
+        Object.assign(a.sedes, o.sedes);
+      }
+    }
+    const lista = Object.values(por).sort((a, b) => b.part - a.part);
+    const pago = lista.reduce((x, a) => x + a.pago, 0), rojo = lista.reduce((x, a) => x + a.rojo, 0);
+    return { meses: ks.length, conDatos, util, part, pos: pago / 0.8, pago, prov: pago / 0.8 * 0.2, rojo, ceinder: util - part, queda: util - pago, socios: lista };
+  }
+
   // ------------------------------------------------------------------ 3. parser
   const MES_TOKENS = [['ENERO', 1], ['FEBRERO', 2], ['FEBR', 2], ['MARZO', 3], ['ABRIL', 4], ['MAYO', 5], ['JUNIO', 6], ['JULIO', 7], ['AGOSTO', 8],
     ['SEPTIEMBRE', 9], ['SETIEMBRE', 9], ['SEPT', 9], ['OCTUBRE', 10], ['NOVIEMBRE', 11], ['DICIEMBRE', 12], ['ENE', 1], ['FEB', 2], ['MAR', 3], ['ABR', 4],
@@ -198,7 +256,7 @@
     if (!p.m) p.m = ph.m; if (!p.y) p.y = ph.y;
     const periodo = p.y && p.m ? keyOf(p.y, p.m) : null;
     return {
-      periodo, hoja: H.nombre, sedesDetectadas: H.cols.length, sedes, cuentas,
+      periodo, hoja: H.nombre, sedesDetectadas: H.cols.length, sedes, cuentas, participacion: parseParticipacion(rowsBySheet),
       control: { ingresosSedes: round(totalCalc), ingresosColumnaTotal: round(totalInforme), cuadra: !H.total || Math.abs(totalCalc - totalInforme) < 2, sinClase }
     };
   }
@@ -772,7 +830,7 @@
     const k = periodo || parsed.periodo;
     if (!k) throw new Error('No se pudo determinar el mes del informe');
     const reemplaza = !!ds.reales[k];
-    ds.reales[k] = { archivo: archivo || '', hoja: parsed.hoja, cargado: new Date().toISOString(), sedes: parsed.sedes, cuentas: parsed.cuentas };
+    ds.reales[k] = { archivo: archivo || '', hoja: parsed.hoja, cargado: new Date().toISOString(), sedes: parsed.sedes, cuentas: parsed.cuentas, participacion: parsed.participacion || null };
     ds.cargas = ds.cargas || [];
     ds.cargas.unshift({ fecha: new Date().toISOString(), periodo: k, archivo: archivo || '', ingresos: parsed.control.ingresosSedes, reemplaza });
     ds.cargas = ds.cargas.slice(0, 100);
@@ -862,7 +920,7 @@
 
   return {
     MESES, MESES_CORTO, SEDES, NOMBRES_SEDES, LINEAS, CLAVES, ESCENARIOS,
-    num, norm, pad2, keyOf, keyParts, keyLabel, addMonths, keyAnual, esAnual, round,
+    num, norm, pad2, keyOf, keyParts, keyLabel, addMonths, keyAnual, esAnual, round, parseParticipacion, pagosSocios,
     clasificaCuenta, clasificaEspecial, periodoDeTexto, encontrarHoja, parseInforme,
     completar, sumar, real, plan, acumular, mesesReales, mesesPlan, porSede,
     deriveKey, deriveKeys, sha256hex, newKey, encryptDataset, decryptDataset, decryptWithKey, b64e, b64d,
