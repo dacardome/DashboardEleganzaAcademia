@@ -439,6 +439,14 @@
     }).join('') + '</div>';
   }
 
+  document.addEventListener('click', e => {
+    const tr = e.target.closest && e.target.closest('tr[data-grp]'); if (!tr) return;
+    const id = tr.dataset.grp, tb = tr.closest('table'), ab = !(S.apAbiertos && S.apAbiertos[id]);
+    S.apAbiertos = Object.assign(S.apAbiertos || {}, { [id]: ab });
+    tb.querySelectorAll('tr[data-of="' + id + '"]').forEach(r => { r.hidden = !ab; });
+    const c = tr.querySelector('.ap-car'); if (c) c.style.transform = 'rotate(' + (ab ? 90 : 0) + 'deg)';
+    tr.title = 'Clic para ' + (ab ? 'cerrar' : 'abrir') + ' el detalle por sede';
+  });
   // Aporte de cada sede a la utilidad antes de impuestos, mes a mes (barras apiladas: aportes positivos arriba, pérdidas abajo)
   const SEDES_NUEVAS = ['Cali Norte', 'Jamundí', 'Pereira Batallón', 'Fontibón', 'Venecia', 'Zipaquirá'];
   const COL_NUEVAS = ['#E8590C', '#7C3AED', '#0D9488', '#DB2777', '#CA8A04', '#65A30D'];
@@ -475,9 +483,15 @@
     const sumN = D.map(d => d.filter(x => SEDES_NUEVAS.includes(x.n)).reduce((a, x) => a + x.v, 0)), sumE = D.map((d, i) => tot[i] - sumN[i]);
     const ley = '<div class="legend"><span><i style="background:linear-gradient(90deg,#0B3FA8,#1565E8,#7FA8F0)"></i>Sedes existentes (un tono por sede)</span>' + SEDES_NUEVAS.map((s2, j) => '<span><i style="background:' + COL_NUEVAS[j] + '"></i>' + esc(s2) + '</span>').join('') +
       '<span><i style="background:#0D1B2A;height:3px;vertical-align:3px"></i>Utilidad total del mes</span><span style="color:#6B7C93">Millones de pesos · pase el cursor por cada bloque para ver la sede</span></div>';
-    const fila = (t, arr, cls) => '<tr class="' + (cls || '') + '"><td>' + t + '</td>' + arr.map(v => v == null ? '<td style="color:#6B7C93">—</td>' : '<td class="' + (v < 0 ? 'neg' : '') + '">' + nf1.format(v / 1e6) + '</td>').join('') + '</tr>';
+    const fila = (t, arr, cls, attr) => '<tr class="' + (cls || '') + '"' + (attr || '') + '><td>' + t + '</td>' + arr.map(v => v == null ? '<td style="color:#6B7C93">—</td>' : '<td class="' + (v < 0 ? 'neg' : '') + '">' + nf1.format(v / 1e6) + '</td>').join('') + '</tr>';
+    const abiertos = S.apAbiertos = S.apAbiertos || { e: false, n: true };
+    const grupo = (id, t, lista, off, sums) => {
+      const ab = abiertos[id];
+      const det = lista.map((s2, j) => fila('<span style="display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 8px 0 18px;background:' + col(s2) + '"></span>' + esc(s2), D.map(d => d[off + j].hay ? d[off + j].v : null), 'det', ' data-of="' + id + '"' + (ab ? '' : ' hidden'))).join('');
+      return fila('<span class="ap-car" style="display:inline-block;width:14px;transition:transform .15s;transform:rotate(' + (ab ? 90 : 0) + 'deg)">›</span>' + t + ' (' + lista.length + ')', sums, 'sub', ' data-grp="' + id + '" style="cursor:pointer" title="Clic para ' + (ab ? 'cerrar' : 'abrir') + ' el detalle por sede"') + det;
+    };
     const tabla = '<div class="tw" style="margin-top:14px"><table class="t compact"><tr><th>$ millones</th>' + lab.map(l => '<th>' + l + '</th>').join('') + '</tr>' +
-      fila('Sedes existentes (' + exist.length + ')', sumE) + SEDES_NUEVAS.map((s2, j) => fila('&nbsp;&nbsp;' + esc(s2), D.map(d => d[exist.length + j].hay ? d[exist.length + j].v : null), 'det')).join('') + fila('Sedes nuevas (' + SEDES_NUEVAS.length + ')', sumN, 'sub') + fila('Utilidad antes de impuestos', tot, 'tot') + '</table></div>';
+      grupo('e', 'Sedes existentes', exist, 0, sumE) + grupo('n', 'Sedes nuevas', SEDES_NUEVAS, exist.length, sumN) + fila('Utilidad antes de impuestos', tot, 'tot') + '</table></div>';
     return { html: '<div class="chart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Aporte de cada sede a la utilidad" font-family="DM Sans, sans-serif">' + g + '</svg></div>' + ley + tabla, sumN, sumE, tot, lab };
   }
 
