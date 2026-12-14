@@ -346,11 +346,13 @@
   // ------------------------------------------------------------ 01 estado de resultados
   function secResultados(V) {
     const X = V.R, P = V.P, Rp = V.Rp;
+    // Orden de columnas: primero las referencias (periodo anterior, plan) y a la derecha el periodo elegido
     const cols = [];
-    if (X) { cols.push(['Real', L => X[L.k]]); cols.push(['% ventas', L => X.ing ? X[L.k] / X.ing : null, 'pct']); }
-    if (P) { cols.push([C.ESCENARIOS[S.esc], L => L.g ? null : P[L.k]]); }
-    if (X && P) cols.push(['Var. vs plan', L => L.g ? null : X[L.k] - P[L.k], 'var']);
-    if (X && Rp) { cols.push([nombreMes(V.kPrev), L => Rp[L.k]]); cols.push([C.esAnual(S.mes) ? 'Var. vs año ant.' : 'Var. vs mes ant.', L => X[L.k] - Rp[L.k], 'var']); }
+    if (X && Rp) cols.push([nombreMes(V.kPrev), L => Rp[L.k], null, 'Rp']);
+    if (P) cols.push([X ? C.ESCENARIOS[S.esc] : nombreMes(S.mes) + ' · plan', L => L.g ? null : P[L.k], null, 'P']);
+    if (X) { cols.push([nombreMes(S.mes), L => X[L.k], null, 'X']); cols.push(['% ventas', L => X.ing ? X[L.k] / X.ing : null, 'pct']); }
+    if (X && Rp) cols.push([C.esAnual(S.mes) ? 'Var. vs año ant.' : 'Var. vs mes ant.', L => X[L.k] - Rp[L.k], 'var', 'Rp']);
+    if (X && P) cols.push(['Var. vs plan', L => L.g ? null : X[L.k] - P[L.k], 'var', 'P']);
     if (!cols.length) return '';
     const costo = new Set(['cvEst', 'cvDoc', 'cvIns', 'cv', 'bonCom', 'imp', 'bon', 'personal', 'arriendo', 'servicios', 'mantenimiento', 'otros', 'iva', 'fijos', 'pau', 'corp', 'fin']);
     let rows = '';
@@ -364,15 +366,15 @@
         if (kind === 'var') { const bueno = costo.has(L.k) ? -v : v; return '<td class="' + (Math.abs(v) < 1 ? '' : bueno >= 0 ? 'pos' : 'neg') + '">' + (v >= 0 ? '+' : '') + fM(v) + '</td>'; }
         return '<td class="' + (v < 0 ? 'neg' : '') + '">' + fM(v) + '</td>';
       }).join('') + '</tr>';
-      if (L.k === 'mc') rows += '<tr class="det"><td>Margen de contribución %</td>' + cols.map(([n, fn, kind]) => {
-        const src = n === 'Real' ? X : n === C.ESCENARIOS[S.esc] ? P : Rp && n === nombreMes(V.kPrev) ? Rp : null;
-        if (kind === 'var') { const a = X, b = n === 'Var. vs plan' ? P : Rp; return '<td>' + (a && b ? fPP(a.mcP - b.mcP) : '') + '</td>'; }
+      if (L.k === 'mc') rows += '<tr class="det"><td>Margen de contribución %</td>' + cols.map(([n, fn, kind, sk]) => {
+        const src = sk === 'X' ? X : sk === 'P' ? P : sk === 'Rp' ? Rp : null;
+        if (kind === 'var') { const a = X, b = sk === 'P' ? P : Rp; return '<td>' + (a && b ? fPP(a.mcP - b.mcP) : '') + '</td>'; }
         return '<td>' + (src && kind !== 'pct' ? fP(src.mcP) : '') + '</td>';
       }).join('') + '</tr>';
     }
     if (X) {
       const extra = [['Adecuaciones extraordinarias (no recurrentes)', 'extra'], ['Compra de activos fijos (informativo)', 'capex'], ['Utilidad neta socios según el informe', 'socios']];
-      rows += extra.map(([t, k]) => '<tr class="det"><td>' + t + '</td><td class="' + (X[k] < 0 ? 'neg' : '') + '">' + fM(X[k]) + '</td>' + cols.slice(1).map(() => '<td></td>').join('') + '</tr>').join('');
+      rows += extra.map(([t, k]) => '<tr class="det"><td>' + t + '</td>' + cols.map(c => c[3] === 'X' && c[2] !== 'var' ? '<td class="' + (X[k] < 0 ? 'neg' : '') + '">' + fM(X[k]) + '</td>' : c[3] === 'Rp' && c[2] !== 'var' && Rp ? '<td class="' + (Rp[k] < 0 ? 'neg' : '') + '">' + fM(Rp[k]) + '</td>' : '<td></td>').join('') + '</tr>').join('');
     }
     const head = '<tr><th>Concepto</th>' + cols.map(c => '<th>' + esc(c[0]) + '</th>').join('') + '</tr>';
     return '<section class="section" id="s-res"><p class="eyebrow">' + num() + ' — Resultados ' + (C.esAnual(S.mes) ? 'del año' : 'del mes') + '</p><h2>Estado de resultados de gestión</h2><div class="divider"></div>' +
@@ -475,11 +477,11 @@
     let rows = cats.map(([k, t]) => {
       const w = (X[k] || 0) / mx * 100, wr = ref ? (ref[k] || 0) / mx * 100 : 0;
       return '<tr><td>' + t + '<div style="position:relative;height:8px;margin-top:6px;background:#F4F7FD;border-radius:4px"><div style="position:absolute;left:0;top:0;bottom:0;width:' + w.toFixed(1) + '%;background:#1565E8;border-radius:4px"></div>' +
-        (ref ? '<div style="position:absolute;top:-3px;bottom:-3px;left:' + wr.toFixed(1) + '%;width:2px;background:#0D1B2A"></div>' : '') + '</div></td><td>' + fM(X[k]) + '</td><td>' + fP(X.ing ? X[k] / X.ing : null) + '</td>' +
-        (ref ? '<td>' + fM(ref[k]) + '</td><td>' + varTxt(X[k], ref[k], 'menos') + '</td>' : '') + '</tr>';
+        (ref ? '<div style="position:absolute;top:-3px;bottom:-3px;left:' + wr.toFixed(1) + '%;width:2px;background:#0D1B2A"></div>' : '') + '</div></td>' + (ref ? '<td>' + fM(ref[k]) + '</td>' : '') + '<td>' + fM(X[k]) + '</td><td>' + fP(X.ing ? X[k] / X.ing : null) + '</td>' +
+        (ref ? '<td>' + varTxt(X[k], ref[k], 'menos') + '</td>' : '') + '</tr>';
     }).join('');
     const tot = cats.reduce((a, [k]) => a + (X[k] || 0), 0), totr = ref ? cats.reduce((a, [k]) => a + (ref[k] || 0), 0) : null;
-    rows += '<tr class="tot"><td>Total gastos</td><td>' + fM(tot) + '</td><td>' + fP(X.ing ? tot / X.ing : null) + '</td>' + (ref ? '<td>' + fM(totr) + '</td><td>' + fM(tot - totr) + '</td>' : '') + '</tr>';
+    rows += '<tr class="tot"><td>Total gastos</td>' + (ref ? '<td>' + fM(totr) + '</td>' : '') + '<td>' + fM(tot) + '</td><td>' + fP(X.ing ? tot / X.ing : null) + '</td>' + (ref ? '<td>' + (tot - totr >= 0 ? '+' : '') + fM(tot - totr) + '</td>' : '') + '</tr>';
     let top = '';
     let P = S.ds.reales[S.mes];
     if (!P && V.R && V.R.mesesKeys) { // año: suma de las cuentas de los meses con informe (alineadas a las 24 sedes)
@@ -498,7 +500,7 @@
         lista.map(x => '<tr><td>' + esc(x.c.nombre) + '<div class="mini">' + esc(x.c.cta || '') + ' · ' + esc(nom[x.c.clase] || x.c.clase) + '</div></td><td>' + fM(x.v) + '</td><td>' + fP(V.R.ing ? x.v / V.R.ing : null) + '</td></tr>').join('') + '</table></div></div>';
     }
     return '<section class="section" id="s-gas"><p class="eyebrow">' + num() + ' — Gastos</p><h2>Gastos por categoría</h2><div class="divider"></div>' +
-      '<div class="grid g2"><div class="card" style="padding:0"><div class="tw"><table class="t"><tr><th>Categoría</th><th>' + (V.R ? 'Real' : 'Plan') + '</th><th>% ventas</th>' + (ref ? '<th>' + refN + '</th><th>Var.</th>' : '') + '</tr>' + rows + '</table></div>' +
+      '<div class="grid g2"><div class="card" style="padding:0"><div class="tw"><table class="t"><tr><th>Categoría</th>' + (ref ? '<th>' + (V.P ? 'Plan' : esc(nombreMes(V.kPrev))) + '</th>' : '') + '<th>' + esc(nombreMes(S.mes)) + (V.R ? '' : ' · plan') + '</th><th>% ventas</th>' + (ref ? '<th>Var.</th>' : '') + '</tr>' + rows + '</table></div>' +
       (ref ? '<p class="note" style="padding:0 16px 14px">La línea negra en cada barra marca el valor de referencia (' + refN.toLowerCase() + ').</p>' : '') + '</div>' + (top || '<div></div>') + '</div></section>';
   }
 
