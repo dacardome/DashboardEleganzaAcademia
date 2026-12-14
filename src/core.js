@@ -77,7 +77,7 @@
     { k: 'con', t: 'Contribución de la sede', total: true },
     { k: 'corp', t: 'Gasto corporativo asignado' },
     { k: 'fin', t: 'Gastos financieros' },
-    { k: 'uai', t: 'Utilidad de gestión', total: true }
+    { k: 'uai', t: 'Utilidad antes de impuestos', total: true }
   ];
   const CLAVES = ['ing', 'cvEst', 'cvDoc', 'cvIns', 'bonCom', 'imp', 'personal', 'arriendo', 'servicios', 'mantenimiento', 'otros', 'iva', 'pau', 'corp', 'fin', 'extra', 'capex', 'socios'];
 

@@ -289,7 +289,7 @@
       const R = V.R;
       txt = 'En ' + C.keyLabel(k) + (R.meses && R.meses < 12 ? ' (' + R.meses + ' meses con informe: ' + R.mesesKeys.map(x => C.keyLabel(x, true).split(' ')[0]).join(', ') + ')' : '') + ' ' + esc(sedeTxt()) + ' facturó <b>' + fM(R.ing) + '</b> con un margen de contribución de <b>' + fP(R.mcP) + '</b>. ' +
         'Después de ' + fM(R.fijos) + ' en gastos fijos de sede, ' + fM(R.pau) + ' de pauta (' + fP(R.pauP) + ' de las ventas) y ' + fM(R.corp + R.fin) + ' de corporativo y financieros, ' +
-        'la utilidad de gestión fue <b>' + fM(R.uai) + '</b>, ' + fP(R.uaiP) + ' de las ventas. ';
+        'la utilidad antes de impuestos fue <b>' + fM(R.uai) + '</b>, ' + fP(R.uaiP) + ' de las ventas. ';
       if (V.P) {
         const dI = V.P.ing ? R.ing / V.P.ing - 1 : null;
         txt += 'Frente al ' + escN + ', las ventas quedaron ' + (dI >= 0 ? 'arriba ' : 'abajo ') + fP(Math.abs(dI)) + ' y la utilidad ' + (R.uai >= V.P.uai ? fM(R.uai - V.P.uai) + ' por encima' : fM(V.P.uai - R.uai) + ' por debajo') + ' de lo previsto. ';
@@ -305,7 +305,7 @@
       }
     } else if (V.P) {
       const P = V.P;
-      txt = (S.vista === 'plan' ? 'Para ' + C.keyLabel(k) + ' el ' : 'Aún no se ha cargado el informe a socios de ' + C.keyLabel(k) + '. Para este mes el ') + escN + ' proyecta para ' + esc(sedeTxt()) + ' ingresos de <b>' + fM(P.ing) + '</b>, margen de contribución de <b>' + fP(P.mcP) + '</b> y utilidad de gestión de <b>' + fM(P.uai) + '</b> (' + fP(P.uaiP) + '). ' +
+      txt = (S.vista === 'plan' ? 'Para ' + C.keyLabel(k) + ' el ' : 'Aún no se ha cargado el informe a socios de ' + C.keyLabel(k) + '. Para este mes el ') + escN + ' proyecta para ' + esc(sedeTxt()) + ' ingresos de <b>' + fM(P.ing) + '</b>, margen de contribución de <b>' + fP(P.mcP) + '</b> y utilidad antes de impuestos de <b>' + fM(P.uai) + '</b> (' + fP(P.uaiP) + '). ' +
         'El punto de equilibrio previsto es ' + fM(P.pe) + ', con un margen de seguridad de ' + fP(P.ms) + '.';
     }
     return '<section class="hero" id="s-top"><div class="hero-in"><span class="pill">' + (V.R ? 'Resultados reales' : 'Plan financiero ' + (S.ds.plan ? S.ds.plan.anio : '')) + '</span>' +
@@ -325,7 +325,7 @@
       card('Margen de contribución', fP(X.mcP), cap(X.mcP, ref && ref.mcP, fP)) +
       card('Gastos fijos de sede', fM(X.fijos), cap(X.fijos, ref && ref.fijos, fM, 'menos')) +
       card('Pauta / ingresos', fP(X.pauP), cap(X.pauP, ref && ref.pauP, fP, 'menos')) +
-      card('Utilidad de gestión', fM(X.uai), cap(X.uai, ref && ref.uai, fM), X.uai < 0) +
+      card('Utilidad antes de impuestos', fM(X.uai), cap(X.uai, ref && ref.uai, fM), X.uai < 0) +
       card('Punto de equilibrio', fM(X.pe), 'Margen de seguridad: <span class="' + sgn(X.ms) + '">' + fP(X.ms) + '</span>');
     if (S.ds.params) {
       const T = C.capacidad(S.ds, S.sede);
@@ -397,12 +397,12 @@
     if (!X || !ref) {
       const Y = X || V.P;
       if (!Y) return '<div></div>';
-      return '<div class="insight"><h4>Lectura</h4><p>Por cada $100 de ventas, ' + nf0.format(Y.cv / Y.ing * 100) + ' se van en costos de estudiantes y docentes, ' + nf0.format(Y.fijos / Y.ing * 100) + ' en gastos fijos de sede, ' + nf0.format(Y.pau / Y.ing * 100) + ' en pauta y ' + nf0.format((Y.corp + Y.fin) / Y.ing * 100) + ' en corporativo y financieros. ' + (Y.uai >= 0 ? 'Quedan ' + nf1.format(Y.uai / Y.ing * 100) + ' de utilidad de gestión.' : 'Se pierden ' + nf1.format(-Y.uai / Y.ing * 100) + '.') + '</p></div>';
+      return '<div class="insight"><h4>Lectura</h4><p>Por cada $100 de ventas, ' + nf0.format(Y.cv / Y.ing * 100) + ' se van en costos de estudiantes y docentes, ' + nf0.format(Y.fijos / Y.ing * 100) + ' en gastos fijos de sede, ' + nf0.format(Y.pau / Y.ing * 100) + ' en pauta y ' + nf0.format((Y.corp + Y.fin) / Y.ing * 100) + ' en corporativo y financieros. ' + (Y.uai >= 0 ? 'Quedan ' + nf1.format(Y.uai / Y.ing * 100) + ' de utilidad antes de impuestos.' : 'Se pierden ' + nf1.format(-Y.uai / Y.ing * 100) + '.') + '</p></div>';
     }
     const items = [['ing', 'ventas', 1], ['cv', 'costos variables', -1], ['fijos', 'gastos fijos de sede', -1], ['pau', 'pauta', -1], ['corp', 'gasto corporativo', -1]]
       .map(([k, t, s]) => ({ t, d: (X[k] - ref[k]) * s, raw: X[k] - ref[k] })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
     const p1 = items.slice(0, 3).map(i => i.t + ' ' + (i.raw >= 0 ? '+' : '−') + fM(Math.abs(i.raw)) + (i.d >= 0 ? ' a favor' : ' en contra')).join('; ');
-    return '<div class="insight"><h4>Qué explica la diferencia</h4><p>Frente a ' + esc(nref) + ', la utilidad de gestión ' + (X.uai >= ref.uai ? 'mejoró ' : 'empeoró ') + fM(Math.abs(X.uai - ref.uai)) + '. Los movimientos más grandes: ' + p1 + '.</p>' +
+    return '<div class="insight"><h4>Qué explica la diferencia</h4><p>Frente a ' + esc(nref) + ', la utilidad antes de impuestos ' + (X.uai >= ref.uai ? 'mejoró ' : 'empeoró ') + fM(Math.abs(X.uai - ref.uai)) + '. Los movimientos más grandes: ' + p1 + '.</p>' +
       '<p>El margen de contribución pasó de ' + fP(ref.mcP) + ' a ' + fP(X.mcP) + ' y la pauta pesa ' + fP(X.pauP) + ' de las ventas (' + fP(ref.pauP) + ' en la referencia).</p></div>';
   }
 
@@ -450,13 +450,13 @@
       const RA = C.acumular(k => C.real(S.ds, k, S.sede), ytdK), PA = C.acumular(k => C.plan(S.ds, S.esc, k, S.sede), ytdK);
       const fila = (t, k, f) => '<tr><td>' + t + '</td><td>' + f(RA[k]) + '</td><td>' + f(PA[k]) + '</td><td>' + (f === fP ? fPP(RA[k] - PA[k]) : varTxt(RA[k], PA[k])) + '</td></tr>';
       ytd = '<div class="card" style="margin-top:20px"><h3>Acumulado ' + S.ds.plan.anio + ' (' + ytdK.length + ' meses con informe)</h3><div class="tw"><table class="t"><tr><th>Concepto</th><th>Real</th><th>Plan</th><th>Variación</th></tr>' +
-        fila('Ingresos', 'ing', fM) + fila('Margen de contribución', 'mc', fM) + fila('Margen de contribución %', 'mcP', fP) + fila('Gastos fijos de sede', 'fijos', fM) + fila('Pauta', 'pau', fM) + fila('Utilidad de gestión', 'uai', fM) + '</table></div></div>';
+        fila('Ingresos', 'ing', fM) + fila('Margen de contribución', 'mc', fM) + fila('Margen de contribución %', 'mcP', fP) + fila('Gastos fijos de sede', 'fijos', fM) + fila('Pauta', 'pau', fM) + fila('Utilidad antes de impuestos', 'uai', fM) + '</table></div></div>';
     } else if (S.ds.plan) {
       ytd = '<p class="note" style="margin-top:12px;color:#6B7C93">El acumulado real contra el plan arranca con el informe de enero de ' + S.ds.plan.anio + '. Mientras tanto, la tendencia muestra los meses reales cargados y el plan mes a mes.</p>';
     }
     return '<section class="section" id="s-ten"><p class="eyebrow">' + num() + ' — Tendencia</p><h2>Mes a mes ' + S.anio + ': real frente al plan</h2><div class="divider"></div>' +
       '<div class="grid g2"><div class="card"><h3>Ingresos</h3>' + chartBarLine(lab, R.map(x => x && x.ing), P.map(x => x && x.ing), { titulo: 'Ingresos mensuales' }) + '</div>' +
-      '<div class="card"><h3>Utilidad de gestión</h3>' + chartBarLine(lab, R.map(x => x && x.uai), P.map(x => x && x.uai), { titulo: 'Utilidad mensual' }) + '</div></div>' + ytd + '</section>';
+      '<div class="card"><h3>Utilidad antes de impuestos</h3>' + chartBarLine(lab, R.map(x => x && x.uai), P.map(x => x && x.uai), { titulo: 'Utilidad mensual' }) + '</div></div>' + ytd + '</section>';
   }
 
   // ------------------------------------------------------------ 03 sedes
@@ -548,7 +548,7 @@
     const perdidas = e => C.NOMBRES_SEDES.filter(s => C.acumular(k => C.plan(S.ds, e, k, s), ks).uai < 0).length;
     const cards = Object.entries(C.ESCENARIOS).filter(([e]) => PL.plan[e]).map(([e, t]) => {
       const A = anual(e);
-      return '<div class="esc' + (e === S.esc ? ' on' : '') + '"><div class="nm">' + t + '</div><div class="big' + (A.uai < 0 ? ' neg' : '') + '">' + fM(A.uai) + '</div><div style="color:#6B7C93;font-size:13px">Utilidad de gestión ' + PL.anio + ' · ' + fP(A.uaiP) + '</div>' +
+      return '<div class="esc' + (e === S.esc ? ' on' : '') + '"><div class="nm">' + t + '</div><div class="big' + (A.uai < 0 ? ' neg' : '') + '">' + fM(A.uai) + '</div><div style="color:#6B7C93;font-size:13px">Utilidad antes de impuestos ' + PL.anio + ' · ' + fP(A.uaiP) + '</div>' +
         '<dl><dt>Ingresos</dt><dd>' + fM(A.ing) + '</dd><dt>Margen de contribución</dt><dd>' + fP(A.mcP) + '</dd><dt>Pauta</dt><dd>' + fM(A.pau) + '</dd><dt>Punto de equilibrio mensual</dt><dd>' + fM(A.pe / 12) + '</dd><dt>Margen de seguridad</dt><dd>' + fP(A.ms) + '</dd>' +
         (S.sede === 'Todas' ? '<dt>Sedes con pérdida</dt><dd>' + perdidas(e) + '</dd>' : '') + '</dl></div>';
     }).join('');
@@ -562,7 +562,7 @@
     const sumG = Array.from({ length: 12 }, (_, i) => grupos(i)).reduce((a, b) => a + (b || 0), 0);
     const tabla = '<table class="t compact plan-t"><tr><th>' + esc(C.ESCENARIOS[S.esc]) + ' · $ millones</th>' + ks.map(k => '<th>' + C.keyLabel(k, true) + '</th>').join('') + '<th>Año</th></tr>' +
       fila('Ingresos', x => x.ing, fM) + fila('Costos variables', x => x.cv, fM, 'det') + fila('Margen de contribución', x => x.mc, fM, 'sub') + fila('Margen de contribución %', x => x.mcP, fP, 'det') +
-      fila('Gastos fijos de sede', x => x.fijos, fM) + fila('Pauta', x => x.pau, fM) + fila('Corporativo y financiero', x => x.corp + x.fin, fM) + fila('Utilidad de gestión', x => x.uai, fM, 'tot') + fila('Margen', x => x.uaiP, fP, 'det') +
+      fila('Gastos fijos de sede', x => x.fijos, fM) + fila('Pauta', x => x.pau, fM) + fila('Corporativo y financiero', x => x.corp + x.fin, fM) + fila('Utilidad antes de impuestos', x => x.uai, fM, 'tot') + fila('Margen', x => x.uaiP, fP, 'det') +
       '<tr><td>Grupos nuevos a abrir</td>' + ks.map((k, i) => '<td>' + fN(grupos(i)) + '</td>').join('') + '<td><b>' + fN(sumG) + '</b></td></tr>' +
       '<tr><td>Inscritos nuevos</td>' + Ms.map(x => '<td>' + fN(x.nue) + '</td>').join('') + '<td><b>' + fN(Ms.reduce((a, x) => a + x.nue, 0)) + '</b></td></tr>' +
       '<tr><td>Estudiantes activos</td>' + Ms.map(x => '<td>' + fN(x.act) + '</td>').join('') + '<td><b>' + fN(Ms.reduce((a, x) => a + x.act, 0) / 12) + '</b></td></tr>' +
@@ -660,7 +660,7 @@
       const rs = C.NOMBRES_SEDES.map(s => ({ s, u: planDetalle(fz, s).A.uai })).sort((a, b) => b.u - a.u);
       const neg = rs.filter(r => r.u < 0);
       narr = 'Con «' + esc(nomF) + '» la empresa opera ' + fN(X.salones) + ' salones con ' + fN(X.franjas) + ' franjas al mes y proyecta una ocupación promedio de <b>' + fP(X.ocup) + '</b> (entre ' + fP(ocMin) + ' y ' + fP(ocMax) + ' según el mes), con ' + fN(A.nue) + ' inscritos nuevos y ' + fN(A.act) + ' estudiantes activos en promedio. ' +
-        'Los ingresos llegan a ' + fM(A.ing) + ', los gastos fijos de sede a ' + fM(A.fijos) + ' (' + fP(pct(A.fijos, A.ing)) + ' de las ventas) y la utilidad de gestión a <b>' + fM(A.uai) + '</b>. ' +
+        'Los ingresos llegan a ' + fM(A.ing) + ', los gastos fijos de sede a ' + fM(A.fijos) + ' (' + fP(pct(A.fijos, A.ing)) + ' de las ventas) y la utilidad antes de impuestos a <b>' + fM(A.uai) + '</b>. ' +
         'Las sedes que más aportan son ' + rs.slice(0, 3).map(r => esc(r.s) + ' (' + fM(r.u) + ')').join(', ') + (neg.length ? '; ' + neg.length + ' sedes restan, sobre todo ' + neg.slice(-3).reverse().map(r => esc(r.s) + ' (' + fM(r.u) + ')').join(', ') + '.' : '; ninguna sede resta.');
     } else {
       const comp = (a, b, mas, menos) => a > b * 1.1 ? mas : a < b * 0.9 ? menos : 'similar a';
@@ -678,11 +678,11 @@
       card('Estudiantes activos', fN(A.act), 'Promedio mensual · ' + fN(A.ga) + ' grupos activos') +
       card('Ingresos ' + PL.anio, fM(A.ing), emp ? fM(A.ing / 12) + ' al mes' : fP(pct(A.ing, AT.ing)) + ' de la empresa') +
       card('Gastos fijos de sede', fM(A.fijos), fP(pct(A.fijos, A.ing)) + ' de las ventas' + peso(A.fijos, AT.fijos)) +
-      card('Utilidad de gestión', fM(A.uai), fP(A.uaiP) + ' de margen' + (emp ? '' : ' · ' + (A.uai >= 0 ? 'aporta ' : 'resta ') + fM(Math.abs(A.uai))), A.uai < 0) +
+      card('Utilidad antes de impuestos', fM(A.uai), fP(A.uaiP) + ' de margen' + (emp ? '' : ' · ' + (A.uai >= 0 ? 'aporta ' : 'resta ') + fM(Math.abs(A.uai))), A.uai < 0) +
       card('Punto de equilibrio', fM(A.pe), 'Ventas al mes · margen de seguridad ' + fP(A.ms), A.ms < 0) + '</div>';
     // estructura de gastos
     const lineas = [['Ingresos', x => x.ing, 'sub'], ['Costo variable directo', x => x.cv], ['Bonificaciones e impuestos', x => x.bon], ['Margen de contribución', x => x.mc, 'sub'],
-      ...C.LINEAS_FIJAS.map(([k, t]) => [t, x => x[k] || 0, 'det']), ['Gastos fijos de sede', x => x.fijos], ['Pauta y mercadeo', x => x.pau], ['Corporativo asignado', x => x.corp], ['Gastos financieros', x => x.fin], ['Utilidad de gestión', x => x.uai, 'tot']];
+      ...C.LINEAS_FIJAS.map(([k, t]) => [t, x => x[k] || 0, 'det']), ['Gastos fijos de sede', x => x.fijos], ['Pauta y mercadeo', x => x.pau], ['Corporativo asignado', x => x.corp], ['Gastos financieros', x => x.fin], ['Utilidad antes de impuestos', x => x.uai, 'tot']];
     const tEst = '<table class="t compact"><tr><th>' + PL.anio + ' · $ millones</th><th>' + esc(emp ? 'Empresa' : sede) + '</th><th>% de sus ventas</th>' + (emp ? '' : '<th>% en la empresa</th><th>Peso de la sede</th>') + '</tr>' +
       lineas.map(([t, f, cls]) => { const v = f(A), vt = f(AT); return '<tr class="' + (cls || '') + '"><td>' + t + '</td><td class="' + (v < 0 ? 'neg' : '') + '">' + fMn(v) + '</td><td>' + fP(pct(v, A.ing)) + '</td>' + (emp ? '' : '<td>' + fP(pct(vt, AT.ing)) + '</td><td>' + (t.startsWith('Utilidad') || t.startsWith('Margen') ? '—' : fP(pct(v, vt))) + '</td>') + '</tr>'; }).join('') + '</table>';
     // de cada $100 de ventas
@@ -697,7 +697,7 @@
     const tMes = '<table class="t compact plan-t"><tr><th>' + esc(emp ? 'Empresa' : sede) + '</th>' + C.mesesPlan(S.ds).map(k => '<th>' + C.keyLabel(k, true) + '</th>').join('') + '<th>Año</th></tr>' +
       fila('Grupos activos', an(m => m.ga, () => fN(A.ga)), fN) + fila('Ocupación de franjas', an((m, i) => ocM[i], () => fP(X.ocup)), fP, 'sub') + fila('Inscritos nuevos', an(m => m.nue, () => fN(A.nue)), fN) + fila('Estudiantes activos', an(m => m.act, () => fN(A.act)), fN) +
       fila('Ingresos', an(m => m.ing, () => fMn(A.ing)), fMn) + fila('Margen de contribución', an(m => m.mc, () => fMn(A.mc)), fMn) + fila('Gastos fijos de sede', an(m => m.fijos, () => fMn(A.fijos)), fMn) + fila('Pauta', an(m => m.pau, () => fMn(A.pau)), fMn) +
-      fila('Corporativo y financiero', an(m => m.corp + m.fin, () => fMn(A.corp + A.fin)), fMn) + fila('Utilidad de gestión', an(m => m.uai, () => fMn(A.uai)), fMn, 'tot') + '</table>';
+      fila('Corporativo y financiero', an(m => m.corp + m.fin, () => fMn(A.corp + A.fin)), fMn) + fila('Utilidad antes de impuestos', an(m => m.uai, () => fMn(A.uai)), fMn, 'tot') + '</table>';
     // incidencia de cada sede (vista empresa)
     let inc = '';
     if (emp) {
@@ -708,7 +708,7 @@
       const us = rows.map(r => [r.s, r.d.A.uai]).sort((a, b) => b[1] - a[1]), mx = Math.max(1, ...us.map(x => Math.abs(x[1])));
       const hb = '<div class="hbars">' + us.map(([n, v]) => '<div class="hb"><span class="hb-n" title="' + esc(n) + '">' + esc(n) + '</span><span class="hb-t"><span class="hb-z" style="left:50%"></span><span class="hb-b ' + (v >= 0 ? 'p' : 'n') + '" style="left:' + (v >= 0 ? 50 : 50 - Math.abs(v) / mx * 50).toFixed(1) + '%;width:' + (Math.abs(v) / mx * 50).toFixed(1) + '%"></span></span><span class="hb-v ' + (v >= 0 ? 'up' : 'down') + '">' + fMn(v) + '</span></div>').join('') + '</div>';
       inc = '<h3 class="sub-h">Incidencia de cada sede en el plan</h3><p class="note" style="margin:0 0 12px">Ordenadas por ingresos. «Fijos / ventas» en rojo cuando supera en más de 15% el promedio de la empresa. Toque una sede para ver su plan.</p>' +
-        '<div class="card" style="padding:0"><div class="tw">' + tInc + '</div></div><div class="card" style="margin-top:20px"><h3>Aporte de cada sede a la utilidad de gestión ($ millones)</h3>' + hb + '</div>';
+        '<div class="card" style="padding:0"><div class="tw">' + tInc + '</div></div><div class="card" style="margin-top:20px"><h3>Aporte de cada sede a la utilidad antes de impuestos ($ millones)</h3>' + hb + '</div>';
     }
     const optsF = fuentes.map(f => '<option value="' + f.id + '"' + (f.id === fz ? ' selected' : '') + '>' + esc(f.nombre) + '</option>').join('');
     const optsS = ['Todas'].concat(C.NOMBRES_SEDES).map(s => '<option value="' + esc(s) + '"' + (s === sede ? ' selected' : '') + '>' + (s === 'Todas' ? 'Toda la empresa' : esc(s)) + '</option>').join('');
@@ -827,7 +827,7 @@
     const B = C.presupuestoMes(S.ds, S.mes, S.sede), X = V.R;
     if (!B) return '';
     const L = [['ing', 'Ingresos netos', 1], ['cv', 'Costos variables directos', -1], ['bon', 'Bonificaciones e impuestos', -1]]
-      .concat(C.LINEAS_FIJAS.map(([k, t]) => [k, t, -1, 'det'])).concat([['fijos', 'Gastos fijos de sede', -1, 'sub'], ['pau', 'Pauta y mercadeo', -1], ['corp', 'Gasto corporativo asignado', -1], ['fin', 'Gastos financieros', -1], ['gastos', 'Total gastos de operación', -1, 'sub'], ['uai', 'Utilidad de gestión', 1, 'tot']]);
+      .concat(C.LINEAS_FIJAS.map(([k, t]) => [k, t, -1, 'det'])).concat([['fijos', 'Gastos fijos de sede', -1, 'sub'], ['pau', 'Pauta y mercadeo', -1], ['corp', 'Gasto corporativo asignado', -1], ['fin', 'Gastos financieros', -1], ['gastos', 'Total gastos de operación', -1, 'sub'], ['uai', 'Utilidad antes de impuestos', 1, 'tot']]);
     const solo = new Set(['ing', 'cv', 'bon', 'uai']);
     const rows = L.filter(([k]) => !(B.promedio && X && solo.has(k))).map(([k, t, sg, cls]) => {
       const b = B[k], r = X ? X[k] : null;
@@ -842,7 +842,7 @@
       const peor = C.LINEAS_FIJAS.concat([['pau', 'pauta'], ['corp', 'corporativo']]).map(([k, t]) => ({ t: t.toLowerCase(), d: X[k] - B[k] })).sort((a, b) => b.d - a.d)[0];
       txt = 'En ' + C.keyLabel(S.mes) + ' ' + esc(sedeTxt()) + ' ejecutó <b>' + fM(X.gastos) + '</b> en gastos de operación frente a un presupuesto de ' + fM(B.gastos) + ' (' + fP(X.gastos / B.gastos) + ' de ejecución, ' + (dg >= 0 ? fM(dg) + ' por encima' : fM(-dg) + ' por debajo') + '). ' +
         'Los gastos fijos de sede quedaron en ' + fM(X.fijos) + ' contra ' + fM(B.fijos) + ' presupuestados' + (peor.d > 0 ? ', y el mayor sobrecosto está en ' + esc(peor.t) + ' (+' + fM(peor.d) + ')' : '') + '. ' +
-        (B.promedio ? 'Como el presupuesto vigente es de 2027, en este mes se compara solo el gasto: los fijos contra el presupuesto mensual de cada sede y la pauta, el corporativo y los financieros contra el promedio mensual de 2027. Ingresos y utilidad se comparan desde enero de 2027.' : 'Los ingresos llegaron a ' + fP(X.ing / B.ing) + ' de la meta (' + fM(X.ing) + ' de ' + fM(B.ing) + ') y la utilidad de gestión fue ' + fM(X.uai) + ' contra ' + fM(B.uai) + ' presupuestados.');
+        (B.promedio ? 'Como el presupuesto vigente es de 2027, en este mes se compara solo el gasto: los fijos contra el presupuesto mensual de cada sede y la pauta, el corporativo y los financieros contra el promedio mensual de 2027. Ingresos y utilidad se comparan desde enero de 2027.' : 'Los ingresos llegaron a ' + fP(X.ing / B.ing) + ' de la meta (' + fM(X.ing) + ' de ' + fM(B.ing) + ') y la utilidad antes de impuestos fue ' + fM(X.uai) + ' contra ' + fM(B.uai) + ' presupuestados.');
     } else {
       txt = (S.vista === 'plan' ? 'Para ' + C.keyLabel(S.mes) + ', el presupuesto vigente de ' : 'Aún no hay informe real de ' + C.keyLabel(S.mes) + '. El presupuesto vigente para ') + esc(sedeTxt()) + ' es de ' + fM(B.gastos) + ' en gastos de operación (' + fM(B.fijos) + ' fijos de sede y ' + fM(B.pau) + ' de pauta) con una meta de ingresos de ' + fM(B.ing) + '.';
     }
@@ -908,7 +908,7 @@
     const crit = C.NOMBRES_SEDES.filter(s => S.ds.plan.criticas[s] && S.ds.plan.criticas[s].critica).map(s => ({ s, c: S.ds.plan.criticas[s], b: A('base', s).uai, a: A('ajustado', s).uai, v: A('vigente', s).uai })).sort((x, y) => x.b - y.b);
     const critRows = crit.map(x => '<tr class="click" data-sede="' + esc(x.s) + '"><td><b>' + esc(x.s) + '</b></td><td>' + fP(x.c.ocupBase) + ' → ' + fP(x.c.ocupAj) + '</td><td class="' + (x.b < 0 ? 'neg' : 'pos') + '">' + fM(x.b) + '</td><td class="' + (x.a < 0 ? 'neg' : 'pos') + '">' + fM(x.a) + '</td><td class="' + (x.v < 0 ? 'neg' : 'pos') + '">' + fM(x.v) + '</td><td style="text-align:left;white-space:normal;min-width:300px;font-size:13px">' + esc(P[x.s].nota || x.c.accion || '') + '</td></tr>').join('');
     return '<section class="section" id="s-dec"><p class="eyebrow">' + num() + ' — Decisiones del 19 de noviembre</p><h2>Qué se acordó y cuánto mueve el resultado</h2><div class="divider"></div>' +
-      '<p class="lead">Con las decisiones de la reunión, el presupuesto vigente 2027 queda en <b>' + fM(vT.ing) + '</b> de ingresos y <b>' + fM(vT.uai) + '</b> de utilidad de gestión (' + fP(vT.uaiP) + '), frente a ' + fM(bT.uai) + ' (' + fP(bT.uaiP) + ') del plan base. El margen de seguridad pasa de ' + fP(bT.ms) + ' a ' + fP(vT.ms) + '. ' + (vT.uaiP >= S.ds.plan.meta ? 'Supera la meta de ' + fP2(S.ds.plan.meta) + '.' : (() => { const pend = crit.filter(x => x.v < 0).map(x => x.s); return 'Queda a ' + nf1.format((S.ds.plan.meta - vT.uaiP) * 100) + ' puntos de la meta de ' + fP2(S.ds.plan.meta) + (pend.length ? ': falta decidir ' + (pend.length > 3 ? pend.slice(0, 3).join(', ') + ' y ' + (pend.length - 3) + ' sedes críticas más' : pend.length > 1 ? pend.slice(0, -1).join(', ') + ' y ' + pend[pend.length - 1] : pend[0]) + ', que siguen en pérdida.' : '.'); })()) + '</p>' +
+      '<p class="lead">Con las decisiones de la reunión, el presupuesto vigente 2027 queda en <b>' + fM(vT.ing) + '</b> de ingresos y <b>' + fM(vT.uai) + '</b> de utilidad antes de impuestos (' + fP(vT.uaiP) + '), frente a ' + fM(bT.uai) + ' (' + fP(bT.uaiP) + ') del plan base. El margen de seguridad pasa de ' + fP(bT.ms) + ' a ' + fP(vT.ms) + '. ' + (vT.uaiP >= S.ds.plan.meta ? 'Supera la meta de ' + fP2(S.ds.plan.meta) + '.' : (() => { const pend = crit.filter(x => x.v < 0).map(x => x.s); return 'Queda a ' + nf1.format((S.ds.plan.meta - vT.uaiP) * 100) + ' puntos de la meta de ' + fP2(S.ds.plan.meta) + (pend.length ? ': falta decidir ' + (pend.length > 3 ? pend.slice(0, 3).join(', ') + ' y ' + (pend.length - 3) + ' sedes críticas más' : pend.length > 1 ? pend.slice(0, -1).join(', ') + ' y ' + pend[pend.length - 1] : pend[0]) + ', que siguen en pérdida.' : '.'); })()) + '</p>' +
       '<div class="grid g2"><div class="card"><h3>Acuerdos</h3>' + cards + '</div><div class="card"><h3>Próximos pasos</h3><div class="tw"><table class="t"><tr><th>Tarea</th><th style="text-align:left">Responsable</th><th>Estado</th></tr>' + tareas + '</table></div><p class="note">El estado se guarda con los parámetros (Parámetros › Guardar).</p></div></div>' +
       '<h3 style="font-family:var(--sora);margin:28px 0 12px">Sedes críticas: plan base, ajustado y vigente</h3><div class="card" style="padding:0"><div class="tw"><table class="t"><tr><th>Sede</th><th>Ocupación base → ajustada</th><th>Utilidad base</th><th>Utilidad ajustada</th><th>Utilidad vigente</th><th style="text-align:left">Decisión o acción</th></tr>' + critRows + '</table></div></div></section>';
   }
@@ -1719,7 +1719,7 @@
         const per = p.periodo ? C.keyParts(p.periodo) : { y: 2026, m: 1 };
         prev.innerHTML = '<dl class="kv"><dt>Archivo</dt><dd>' + esc(file.name) + '</dd><dt>Hoja leída</dt><dd>' + esc(p.hoja) + '</dd><dt>Sedes detectadas</dt><dd>' + p.sedesDetectadas + ' de 24</dd>' +
           '<dt>Mes del informe</dt><dd><select id="pm">' + C.MESES.map((n, i) => '<option value="' + (i + 1) + '"' + (i + 1 === per.m ? ' selected' : '') + '>' + n + '</option>').join('') + '</select> <select id="py">' + anios.map(y => '<option' + (y === per.y ? ' selected' : '') + '>' + y + '</option>').join('') + '</select>' + (p.periodo ? '' : ' <span class="down">no se detectó: elíjalo</span>') + '</dd>' +
-          '<dt>Ingresos netos</dt><dd>' + fM(T.ing) + '</dd><dt>Margen de contribución</dt><dd>' + fP(T.mcP) + '</dd><dt>Utilidad de gestión</dt><dd>' + fM(T.uai) + '</dd>' +
+          '<dt>Ingresos netos</dt><dd>' + fM(T.ing) + '</dd><dt>Margen de contribución</dt><dd>' + fP(T.mcP) + '</dd><dt>Utilidad antes de impuestos</dt><dd>' + fM(T.uai) + '</dd>' +
           '<dt>Cuadre con la columna total</dt><dd class="' + (p.control.cuadra ? 'up' : 'down') + '">' + (p.control.cuadra ? 'Cuadra' : 'No cuadra: ' + fM(p.control.ingresosSedes) + ' vs ' + fM(p.control.ingresosColumnaTotal)) + '</dd>' +
           (p.control.sinClase.length ? '<dt>Cuentas sin clasificar</dt><dd class="down">' + esc(p.control.sinClase.join(', ')) + '</dd>' : '') + '</dl>' +
           '<div class="row-actions"><button class="btn" id="inc">Incorporar y guardar</button></div>';
