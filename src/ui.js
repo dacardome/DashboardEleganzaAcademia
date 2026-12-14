@@ -439,6 +439,48 @@
     }).join('') + '</div>';
   }
 
+  // Aporte de cada sede a la utilidad antes de impuestos, mes a mes (barras apiladas: aportes positivos arriba, pérdidas abajo)
+  const SEDES_NUEVAS = ['Cali Norte', 'Jamundí', 'Pereira Batallón', 'Fontibón', 'Venecia', 'Zipaquirá'];
+  const COL_NUEVAS = ['#E8590C', '#7C3AED', '#0D9488', '#DB2777', '#CA8A04', '#65A30D'];
+  const COL_EXIST = ['#1565E8', '#7FA8F0', '#0B3FA8', '#A9C4F5', '#3D84FF', '#5B8DEF'];
+  function chartAporteSedes(ms) {
+    const lab = ms.map(k => C.keyLabel(k, true));
+    const exist = C.NOMBRES_SEDES.filter(n => !SEDES_NUEVAS.includes(n));
+    const orden = exist.concat(SEDES_NUEVAS);
+    const col = n => SEDES_NUEVAS.includes(n) ? COL_NUEVAS[SEDES_NUEVAS.indexOf(n)] : COL_EXIST[exist.indexOf(n) % COL_EXIST.length];
+    const D = ms.map(k => orden.map(n => { const r = C.real(S.ds, k, n); return { n, v: r ? r.uai : 0, hay: !!(r && (r.ing || r.uai || r.fijos)) }; }));
+    const tot = D.map(d => d.reduce((a, x) => a + x.v, 0));
+    const up = D.map(d => d.reduce((a, x) => a + Math.max(0, x.v), 0)), dn = D.map(d => d.reduce((a, x) => a + Math.min(0, x.v), 0));
+    const W = 1200, H = 440, pl = 60, pr = 16, pt = 22, pb = 34;
+    let mx = Math.max(1, ...up), mn = Math.min(0, ...dn); const pad = (mx - mn) * 0.06; mx += pad; mn -= pad;
+    const y = v => pt + (mx - v) / (mx - mn) * (H - pt - pb);
+    const n = ms.length, bw = (W - pl - pr) / n;
+    let g = '';
+    const paso = Math.pow(10, Math.floor(Math.log10((mx - mn) / 5))) * ([1, 2, 5, 10].find(m => (mx - mn) / (Math.pow(10, Math.floor(Math.log10((mx - mn) / 5))) * m) <= 6) || 10);
+    for (let v = Math.ceil(mn / paso) * paso; v <= mx; v += paso) g += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" stroke="#E4ECF7"/><text x="' + (pl - 8) + '" y="' + (y(v) + 4).toFixed(1) + '" text-anchor="end" font-size="13" fill="#6B7C93">' + nf0.format(Math.abs(v) < paso / 2 ? 0 : v / 1e6) + '</text>';
+    D.forEach((d, i) => {
+      const x = pl + i * bw + bw * 0.18, w = bw * 0.64; let ap = 0, an = 0;
+      d.forEach(it => {
+        if (!it.v) return;
+        const a = it.v > 0 ? ap : an, b = a + it.v; if (it.v > 0) ap = b; else an = b;
+        const y1 = Math.min(y(a), y(b)), h = Math.abs(y(a) - y(b));
+        g += '<rect x="' + x.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + Math.max(0.5, h).toFixed(1) + '" fill="' + col(it.n) + '" stroke="#fff" stroke-width="0.8"><title>' + esc(lab[i] + ' · ' + it.n + ': ' + fM(it.v)) + '</title></rect>';
+      });
+      const cx = pl + i * bw + bw / 2, ty = y(tot[i]);
+      g += '<line x1="' + (x - 4).toFixed(1) + '" x2="' + (x + w + 4).toFixed(1) + '" y1="' + ty.toFixed(1) + '" y2="' + ty.toFixed(1) + '" stroke="#0D1B2A" stroke-width="2.5"><title>' + esc(lab[i] + ' · utilidad total: ' + fM(tot[i])) + '</title></line>' +
+        '<text x="' + cx.toFixed(1) + '" y="' + (y(up[i]) - 7).toFixed(1) + '" text-anchor="middle" font-size="12.5" font-weight="600" fill="' + (tot[i] < 0 ? '#DC2626' : '#0D1B2A') + '">' + nf0.format(tot[i] / 1e6) + '</text>';
+      g += '<text x="' + cx.toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle" font-size="12" fill="#2E3D52">' + lab[i] + '</text>';
+    });
+    g += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '" stroke="#0D1B2A" stroke-width="1"/>';
+    const sumN = D.map(d => d.filter(x => SEDES_NUEVAS.includes(x.n)).reduce((a, x) => a + x.v, 0)), sumE = D.map((d, i) => tot[i] - sumN[i]);
+    const ley = '<div class="legend"><span><i style="background:linear-gradient(90deg,#0B3FA8,#1565E8,#7FA8F0)"></i>Sedes existentes (un tono por sede)</span>' + SEDES_NUEVAS.map((s2, j) => '<span><i style="background:' + COL_NUEVAS[j] + '"></i>' + esc(s2) + '</span>').join('') +
+      '<span><i style="background:#0D1B2A;height:3px;vertical-align:3px"></i>Utilidad total del mes</span><span style="color:#6B7C93">Millones de pesos · pase el cursor por cada bloque para ver la sede</span></div>';
+    const fila = (t, arr, cls) => '<tr class="' + (cls || '') + '"><td>' + t + '</td>' + arr.map(v => v == null ? '<td style="color:#6B7C93">—</td>' : '<td class="' + (v < 0 ? 'neg' : '') + '">' + nf1.format(v / 1e6) + '</td>').join('') + '</tr>';
+    const tabla = '<div class="tw" style="margin-top:14px"><table class="t compact"><tr><th>$ millones</th>' + lab.map(l => '<th>' + l + '</th>').join('') + '</tr>' +
+      fila('Sedes existentes (' + exist.length + ')', sumE) + SEDES_NUEVAS.map((s2, j) => fila('&nbsp;&nbsp;' + esc(s2), D.map(d => d[exist.length + j].hay ? d[exist.length + j].v : null), 'det')).join('') + fila('Sedes nuevas (' + SEDES_NUEVAS.length + ')', sumN, 'sub') + fila('Utilidad antes de impuestos', tot, 'tot') + '</table></div>';
+    return { html: '<div class="chart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Aporte de cada sede a la utilidad" font-family="DM Sans, sans-serif">' + g + '</svg></div>' + ley + tabla, sumN, sumE, tot, lab };
+  }
+
   // ------------------------------------------------------------ 02 tendencia
   function secTendencia() {
     const ms = Array.from({ length: 12 }, (_, i) => C.keyOf(S.anio, i + 1)).filter(k => C.real(S.ds, k, S.sede) || C.plan(S.ds, S.esc, k, S.sede));
@@ -456,7 +498,17 @@
     }
     return '<section class="section" id="s-ten"><p class="eyebrow">' + num() + ' — Tendencia</p><h2>Mes a mes ' + S.anio + ': real frente al plan</h2><div class="divider"></div>' +
       '<div class="grid g2"><div class="card"><h3>Ingresos</h3>' + chartBarLine(lab, R.map(x => x && x.ing), P.map(x => x && x.ing), { titulo: 'Ingresos mensuales' }) + '</div>' +
-      '<div class="card"><h3>Utilidad antes de impuestos</h3>' + chartBarLine(lab, R.map(x => x && x.uai), P.map(x => x && x.uai), { titulo: 'Utilidad mensual' }) + '</div></div>' + ytd + '</section>';
+      '<div class="card"><h3>Utilidad antes de impuestos</h3>' + chartBarLine(lab, R.map(x => x && x.uai), P.map(x => x && x.uai), { titulo: 'Utilidad mensual' }) + '</div></div>' + aporte() + ytd + '</section>';
+    function aporte() {
+      if (S.sede !== 'Todas') return '';
+      const mr = ms.filter(k => S.ds.reales && S.ds.reales[k]); if (!mr.length) return '';
+      const A = chartAporteSedes(mr), last = mr.length - 1;
+      const iMax = A.tot.indexOf(Math.max(...A.tot));
+      const totN = A.sumN.reduce((a, b) => a + b, 0);
+      const txt = 'Cada barra suma lo que aportó cada sede a la utilidad antes de impuestos: los bloques sobre la línea son sedes con utilidad y los de abajo, sedes con pérdida; la raya negra es el resultado del mes. ' +
+        'Las seis sedes nuevas sumaron ' + fM(A.sumN[last]) + ' en ' + esc(A.lab[last]) + ' y ' + fM(totN) + ' en los ' + mr.length + ' meses; las sedes existentes pasaron de ' + fM(A.sumE[iMax]) + ' en ' + esc(A.lab[iMax]) + ' a ' + fM(A.sumE[last]) + ' en ' + esc(A.lab[last]) + '.';
+      return '<div class="card" style="margin-top:20px"><h3>Aporte de cada sede a la utilidad, mes a mes</h3><p class="note" style="color:#2E3D52;margin:4px 0 12px">' + txt + '</p>' + A.html + '</div>';
+    }
   }
 
   // ------------------------------------------------------------ 03 sedes
