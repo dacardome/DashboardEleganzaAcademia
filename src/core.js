@@ -119,7 +119,8 @@
     if (n.startsWith('PROVISION IVA') || n === 'PROVISION IVA') return 'iva';
     if (n.startsWith('COMPRA DE ACTIVOS')) return 'capex';
     if (n.startsWith('AUTORENTA')) return 'imp';
-    if (n.startsWith('UTILIDAD O PERDIDA NETA SOCIOS')) return 'socios';
+    if (n.startsWith('TRASLADO DE ACTIVOS')) return 'capex';
+    if (/^UTILIDAD (O PERDIDA )?NETA (A )?SOCIOS/.test(n)) return 'socios';
     return null;
   }
 
@@ -169,13 +170,17 @@
     const vacio = () => Object.fromEntries(CLAVES.map(k => [k, 0]));
     const sedes = Object.fromEntries(NOMBRES_SEDES.map(s => [s, vacio()]));
     const cuentas = [];
-    let totalInforme = 0, totalCalc = 0, sinClase = [];
+    let totalInforme = 0, totalCalc = 0, sinClase = [], enIngresos = true, vioSocios = false;
     for (let i = H.fila + 1; i < rows.length; i++) {
       const r = rows[i] || [];
       const a = r[0]; const cod = String(a == null ? '' : a).trim();
       let clase = null, nombre = '', cta = '';
       if (/^\d{8}$/.test(cod)) { cta = cod; nombre = String(r[1] || '').trim(); clase = clasificaCuenta(cod, nombre); if (!clase) sinClase.push(cod + ' ' + nombre); }
-      else if (cod && isNaN(+cod)) { clase = clasificaEspecial(cod); nombre = cod; cta = ''; }
+      else if (cod && isNaN(+cod)) {
+        if (norm(cod).startsWith('TOTAL INGRESOS')) enIngresos = false;
+        clase = clasificaEspecial(cod); nombre = cod; cta = '';
+        if (clase === 'socios') { if (vioSocios) continue; vioSocios = true; } // el informe repite la fila de utilidad a socios
+      } else if (!cod && !String(r[1] || '').trim() && enIngresos) { clase = 'ing'; nombre = 'Ingreso sin cuenta en el informe'; } // filas de ingreso sin código que el informe suma en el total
       if (!clase) continue;
       const v = H.cols.map(c => num(r[c.j]));
       if (!v.some(x => x)) continue;
