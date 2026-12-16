@@ -638,14 +638,36 @@
       '<div class="grid g4">' + cards + '</div><div class="aviso info" style="margin-top:20px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap"><span>Para probar aumentos de precio, ocupación, kit, gastos fijos y pauta por sede, y ver el efecto en la utilidad y la caja, use el simulador de escenarios.</span><button class="btn small abrir-sim">Abrir el simulador</button></div><div class="card" style="margin-top:20px;padding:0"><div class="tw">' + tabla + '</div></div></section>';
   }
 
+  // ------------------------------------------------------------ nómina 2027 (salario mínimo 2027)
+  function secNomina() {
+    const N = S.ds.plan && S.ds.plan.nomina; if (!N) return '';
+    const u = N.sup, pes = v => v == null || isNaN(v) ? '—' : '$' + nf0.format(Math.round(v));
+    const incSM = u.sm26 ? u.sm27 / u.sm26 - 1 : null, incAx = u.ax26 ? u.ax27 / u.ax26 - 1 : null;
+    const fila = (t, x, cls, sede) => '<tr class="' + (cls || '') + (sede && sede === S.sede ? ' sel' : '') + '"><td>' + t + '</td><td>' + fN(x.n) + '</td><td>' + fN(x.nmin) + '</td><td>' + fM(x.c26) + '</td><td>' + fM(x.c27) + '</td><td>' + fM(x.c27 - x.c26) + '</td><td>' + fP(x.inc) + '</td></tr>';
+    const sedes = C.NOMBRES_SEDES.filter(n => N.sedes[n]).map(n => fila(esc(n), N.sedes[n], 'det', n)).join('');
+    const tabla = '<div class="card" style="padding:0"><div class="tw"><table class="t"><tr><th>Sede</th><th>Personas</th><th>Quedan en el mínimo 2027</th><th>Costo empresa 2026 al mes</th><th>Costo empresa 2027 al mes</th><th>Mayor costo al mes</th><th>Incremento</th></tr>' +
+      sedes + fila('Total sedes', N.totSedes, 'sub') + (N.corp ? fila('Corporativo', N.corp, 'det') : '') + (N.total ? fila('Total empresa', N.total, 'tot') : '') + '</table></div></div>';
+    const antesPer = N.per26 != null ? N.per26 * (1 + (u.incDoc != null ? u.incDoc : 0.07)) : null, antesCorp = u.corp != null ? u.corp * (1 + (u.ipc || 0)) : null;
+    const dPer = N.per27 != null && antesPer != null ? (N.per27 - antesPer) * 12 : null, dCorp = u.corp27 != null && antesCorp != null ? (u.corp27 - antesCorp) * 12 : null;
+    const tot = N.total || N.totSedes;
+    const ins = '<div class="insight"><h4>Lectura</h4><p>Con el salario mínimo 2027 de ' + pes(u.sm27) + ' (' + fP2(incSM) + ') y el auxilio de transporte de ' + pes(u.ax27) + ' (' + fP2(incAx) + '), el costo mensual de la nómina activa de ' + fN(tot.n) + ' personas pasa de ' + fM(tot.c26) + ' a ' + fM(tot.c27) + ', ' + fP(tot.inc) + ' más. ' +
+      fN(tot.nmin) + ' personas quedan en el mínimo; los salarios por encima suben ' + fP2(u.incSM) + ' (supuesto). En las sedes el costo sube ' + fP(N.totSedes.inc) + (N.corp ? ' y en el corporativo ' + fP(N.corp.inc) : '') + '.</p>' +
+      (N.per27 != null ? '<p>En el plan, el personal de sede pasa de ' + fM(N.per26) + ' al mes en 2026 a ' + fM(N.per27) + ' en 2027' + (u.corp27 != null ? ', y el corporativo de ' + fM(u.corp) + ' a ' + fM(u.corp27) + ' (la nómina, ' + fP(u.pNomC) + ' del corporativo, sube con el mínimo y el resto con el IPC)' : '') + '. ' +
+        (dPer != null && dCorp != null ? 'Frente al supuesto anterior (salarios +' + fP(u.incDoc != null ? u.incDoc : 0.07) + ' y corporativo con IPC), el año cuesta ' + fM(dPer + dCorp) + ' más: ' + fM(dPer) + ' en sedes y ' + fM(dCorp) + ' en el corporativo.' : '') + '</p>' : '') +
+      '<p class="mini" style="margin-top:10px">Costo empresa = salario × (1 + 38,35% de prestaciones y aportes) + auxilio de transporte × (1 + 17,66%) para quien gana hasta dos mínimos; aprendices con salud y ARL. El personal del plan usa el promedio contable 2026 de cada sede por el incremento de su nómina, porque la contabilidad incluye además comisiones, horas extra y reemplazos.</p></div>';
+    return '<section class="section" id="s-nom"><p class="eyebrow">' + num() + ' — Nómina</p><h2>Nómina 2027 con el nuevo salario mínimo</h2><div class="divider"></div>' +
+      '<p class="lead">Nómina activa a diciembre de 2026, costo empresa por sede con el salario mínimo y el auxilio de transporte de 2027. El incremento de cada sede es el que usa el plan para su personal.</p>' +
+      '<div class="grid g-side">' + tabla + ins + '</div></section>';
+  }
+
   // ------------------------------------------------------------ vista Plan 2027 (hoja aparte del resultado del mes)
   function renderPlan() {
     const ds = S.ds; if (!ds.plan) { render(); return; }
     history.replaceState(null, '', '#plan2027');
     nsec = 0;
-    const cuerpo = secPlanSede() + secPlan() + (ds.params ? '' : secCriticas());
+    const cuerpo = secPlanSede() + secPlan() + secNomina() + (ds.params ? '' : secCriticas());
     const lateral = '<nav class="side-nav" id="snav"><a href="#" class="volver" id="plvolver">‹ Volver al tablero</a>' +
-      '<div class="side-label">Plan ' + ds.plan.anio + '</div><a href="#s-psed" data-sec="s-psed" data-q="plan por sede metas ocupacion ingresos">Plan por sede y metas</a><a href="#s-plan" data-sec="s-plan" data-q="escenarios del plan">Escenarios del plan</a>' +
+      '<div class="side-label">Plan ' + ds.plan.anio + '</div><a href="#s-psed" data-sec="s-psed" data-q="plan por sede metas ocupacion ingresos">Plan por sede y metas</a><a href="#s-plan" data-sec="s-plan" data-q="escenarios del plan">Escenarios del plan</a>' + (ds.plan.nomina ? '<a href="#s-nom" data-sec="s-nom" data-q="nomina 2027 salario minimo personal">Nómina 2027</a>' : '') +
       (ds.params ? '' : '<a href="#s-cri" data-sec="s-cri" data-q="sedes criticas">Sedes críticas</a>') +
       '<div class="side-label">Ver el plan de</div><a href="#" class="' + (S.sede === 'Todas' ? 'on' : '') + '" data-plsede="Todas" data-q="toda la empresa">Toda la empresa</a>' +
       C.NOMBRES_SEDES.map(n => '<a href="#" class="' + (n === S.sede ? 'on' : '') + '" data-plsede="' + esc(n) + '" data-q="' + esc(norm(n)) + '">' + esc(n) + '</a>').join('') + '</nav>' +
@@ -1045,7 +1067,7 @@
       campo('Tasa de oportunidad (CDT)', 'g.tasaDescuento', G.tasaDescuento, 'pct') + campo('Meses de capital de trabajo', 'g.mesesCapitalTrabajo', G.mesesCapitalTrabajo, 'int') + campo('Ocupación para expandir', 'g.ocupExpansion', G.ocupExpansion, 'pct') + campo('Meses de maduración', 'g.mesesMaduracion', G.mesesMaduracion, 'int') +
       campo('Plazo máximo en pérdida (meses)', 'g.plazoMaxPerdida', G.plazoMaxPerdida, 'int') + campo('Horizonte de evaluación (meses)', 'g.horizonteMeses', G.horizonteMeses, 'int') + campo('Inversión de referencia sede nueva', 'g.inversionNuevaSede', G.inversionNuevaSede, 'pesos') + campo('Corte de datos operativos', 'g.corteOperativo', G.corteOperativo, 'mes') +
       campo('Carga prestacional de nómina', 'g.cargaPrestacional', G.cargaPrestacional == null ? 0.3835 : G.cargaPrestacional, 'pct2', 'Pensión 12%, ARL 0,522%, caja 4%, cesantías 8,33%, intereses 1%, prima 8,33%, vacaciones 4,17%. Salud, SENA e ICBF exonerados (art. 114-1 E.T.). Validar con el contador.') +
-      campo('Auxilio de transporte mensual', 'g.auxilioTransporte', G.auxilioTransporte == null ? 249095 : G.auxilioTransporte, 'pesos', '2026: $249.095 (Decreto 1470 de 2025). Actualizar con el decreto de 2027.') + '</div>' +
+      campo('Auxilio de transporte mensual 2027', 'g.auxilioTransporte', G.auxilioTransporte == null ? 294254 : G.auxilioTransporte, 'pesos', '2027: $294.254 (acuerdo tripartito del 15-dic-2026, +18,13%; pendiente el decreto). 2026: $249.095.') + '</div>' +
       '<div class="row-actions"><button class="btn" id="pgaplicar">Aplicar generales</button></div><div id="pgerr"></div></div>' +
       (PR.cursosInfo ? '<div class="card" id="pcur" style="margin-top:20px"><h3>Cursos: precio y duración</h3><p class="note" style="margin:0 0 10px">Se usan para estimar el peso de cada curso en los ingresos.</p><div class="tw"><table class="t mini-t"><tr><th>Curso</th><th>Precio lista</th><th>Duración (meses)</th><th>Cupo</th></tr>' +
         C.CURSOS.map(([c, n]) => { const x = PR.cursosInfo[c] || {}; return '<tr><td>' + n + '</td><td><input data-p="i.' + c + '.precio" data-t="pesos" value="' + esc(fmtIn(x.precio, 'pesos')) + '" style="max-width:120px"></td><td><input data-p="i.' + c + '.duracion" data-t="num" value="' + (x.duracion || '') + '"></td><td><input data-p="i.' + c + '.cupo" data-t="int" value="' + (x.cupo || '') + '"></td></tr>'; }).join('') +
@@ -1102,7 +1124,7 @@
     const tNom = '<details class="sim-det pl-nom" open><summary>Nómina de la sede · ' + nom.length + (nom.length === 1 ? ' persona' : ' personas') + (activa ? ' · ' + fPesos(costoN) + ' al mes' : '') + '</summary><div class="sim-det-b">' +
       (nom.length ? '<div class="tw"><table class="t compact pl-t"><tr><th>Cargo y nombre</th><th>Tipo</th><th>Salario u honorario</th><th>Aux. transp.</th><th>Costo mensual</th><th></th></tr>' + fNom + '</table></div>' : '<p class="note" style="margin:0 0 10px">Aún no hay personas registradas: el personal de sede usa el valor global de la lista. Al registrar la primera persona con salario, el personal pasa a ser la suma de la nómina.</p>') +
       '<div class="row-actions" style="justify-content:flex-start;margin-top:12px"><button class="btn ghost small" type="button" id="nagregar">Agregar persona</button></div>' +
-      '<p class="note">Costo de un empleado = salario × (1 + carga prestacional de ' + fP2(G.cargaPrestacional == null ? 0.3835 : G.cargaPrestacional) + ') + auxilio de transporte (' + fPesos(G.auxilioTransporte == null ? 249095 : G.auxilioTransporte) + ') si devenga hasta dos salarios mínimos. Prestación de servicios = honorario. Ambos valores se ajustan en Parámetros generales.</p></div></details>';
+      '<p class="note">Costo de un empleado = salario × (1 + carga prestacional de ' + fP2(G.cargaPrestacional == null ? 0.3835 : G.cargaPrestacional) + ') + auxilio de transporte (' + fPesos(G.auxilioTransporte == null ? 294254 : G.auxilioTransporte) + ', con 17,66% de prestaciones) si devenga hasta dos salarios mínimos. Prestación de servicios = honorario. Ambos valores se ajustan en Parámetros generales.</p></div></details>';
     return tLista + tNom;
   }
   async function guardarParams() {
@@ -1687,7 +1709,7 @@
       prev.innerHTML = '<p class="muted">Leyendo ' + esc(file.name) + '… puede tardar unos segundos.</p>';
       await new Promise(r => setTimeout(r, 30));
       try {
-        const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', sheets: ['Motor', 'Cursos', 'Sedes', 'Supuestos', 'Sedes_Criticas', 'Precios_Costos_Sede', 'Calc_Ajuste', 'Calc_SinKit', 'Aperturas'], dense: true });
+        const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', sheets: ['Motor', 'Cursos', 'Sedes', 'Supuestos', 'Sedes_Criticas', 'Precios_Costos_Sede', 'Calc_Ajuste', 'Calc_SinKit', 'Aperturas', 'Nomina_2027'], dense: true });
         const rows = {}; wb.SheetNames.forEach(n => { if (wb.Sheets[n]) rows[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null, blankrows: true }); });
         const B = C.simDesdeExcel(rows, file.name);
         let PN = null, errPlan = '';
@@ -1698,7 +1720,7 @@
         const rb = C.simular(B, C.simPlantilla(B, 'base')).anual, ra = C.simular(B, C.simPlantilla(B, 'acordado')).anual;
         prev.innerHTML = '<dl class="kv"><dt>Archivo</dt><dd>' + esc(file.name) + '</dd><dt>Motor</dt><dd>' + fN(B.filas.length) + ' cohortes de 24 sedes y ' + B.cursos.length + ' cursos</dd>' +
           '<dt>Plan base</dt><dd>Ingresos ' + fM(rb.ing) + ' · utilidad ' + fM(rb.uai) + '</dd><dt>Plan acordado 19-nov</dt><dd>Ingresos ' + fM(ra.ing) + ' · utilidad ' + fM(ra.uai) + '</dd>' +
-          (PN ? '<dt>Plan del tablero</dt><dd>Utilidad del plan base ' + (PA ? fM(totPlan(PA, 'uai')) + ' → ' : '') + fM(totPlan(PN, 'uai')) + ' · gastos fijos de sede ' + (PA ? fM(fijMes(PA)) + ' → ' : '') + fM(fijMes(PN)) + ' al mes</dd>' : '') + '</dl>' +
+          (PN ? '<dt>Plan del tablero</dt><dd>Utilidad del plan base ' + (PA ? fM(totPlan(PA, 'uai')) + ' → ' : '') + fM(totPlan(PN, 'uai')) + ' · gastos fijos de sede ' + (PA ? fM(fijMes(PA)) + ' → ' : '') + fM(fijMes(PN)) + ' al mes</dd>' : '') + (PN && PN.nomina ? '<dt>Nómina 2027</dt><dd>' + fN((PN.nomina.total || PN.nomina.totSedes).n) + ' personas · costo ' + fM((PN.nomina.total || PN.nomina.totSedes).c26) + ' → ' + fM((PN.nomina.total || PN.nomina.totSedes).c27) + ' al mes con el mínimo de $' + nf0.format(PN.nomina.sup.sm27 || 0) + '</dd>' : '') + '</dl>' +
           '<p class="muted" style="font-size:13px">Estas cifras deben coincidir con las hojas Plan_2027 y Escenario_Acordado del Excel.' +
           (PN ? ' El plan del tablero (plan base, ajustado, sin kit, metas de las sedes críticas y grupos a abrir) también se reemplaza. En el presupuesto vigente, cada línea de gasto fijo de cada sede se ajusta en la misma proporción que cambió en el plan, así se conservan las decisiones ya tomadas (por ejemplo, un arriendo renegociado).' : ' El plan del tablero no se actualiza: ' + esc(errPlan)) +
           '</p><div class="row-actions"><button class="btn" id="sinc">' + (PN ? 'Guardar plan y simulador' : 'Guardar y abrir el simulador') + '</button></div>';

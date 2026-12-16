@@ -377,7 +377,7 @@
   /** Costo mensual de una persona de la nómina de sede: empleado = salario × (1 + carga prestacional) + auxilio de transporte; contratista = honorario. */
   function costoPersona(G, x) {
     const sal = +x.salario || 0; if (x.tipo === 'servicios') return sal;
-    return sal * (1 + (G.cargaPrestacional == null ? 0.3835 : G.cargaPrestacional)) + (x.auxilio ? (G.auxilioTransporte == null ? 249095 : G.auxilioTransporte) : 0);
+    return sal * (1 + (G.cargaPrestacional == null ? 0.3835 : G.cargaPrestacional)) + (x.auxilio ? (G.auxilioTransporte == null ? 294254 : G.auxilioTransporte) * 1.17663 : 0);
   }
   const nominaActiva = p => Array.isArray(p.nomina) && p.nomina.some(x => +x.salario > 0);
   function recalcular(ds) {
@@ -516,7 +516,7 @@
     if (falta.length) throw new Error('El archivo no es el plan financiero 2027: faltan las hojas ' + falta.join(', ') + '.');
     const colDe = (hdr, nombre, desde) => { const i = hdr.findIndex((h, j) => j >= (desde || 0) && norm(h) === norm(nombre)); if (i < 0) throw new Error('No se encontró la columna «' + nombre + '».'); return i; };
     // supuestos (columna B = etiqueta, C = valor)
-    const sup = {}; const SUP = { 'Incremento de precios de cursos 2027': 'incP', 'Incremento salarial y tarifa docente 2027': 'incS', 'Incremento gastos fijos (IPC) 2027': 'ipc',
+    const sup = {}; const SUP = { 'Incremento de precios de cursos 2027': 'incP', 'Incremento salarial y tarifa docente 2027': 'incS', 'Incremento tarifa docente 2027': 'incS', 'Gasto corporativo mensual 2027 (nómina con el mínimo 2027, resto con IPC)': 'corp27', 'Incremento gastos fijos (IPC) 2027': 'ipc',
       'Incremento costo de kits, uniformes e insumos 2027': 'incI', '% bonificaciones comerciales sobre ingresos': 'bon', 'Gasto corporativo mensual 2026 (base)': 'corp',
       'Gastos financieros (intereses) mensual 2026': 'fin', 'Criterio de asignación del corporativo': 'crit', 'Recaudo en el mismo mes (% del ingreso causado)': 'p0',
       'Recaudo al mes siguiente': 'p1', 'Recaudo a 2 meses': 'p2', 'Saldo de caja consolidado al 1-ene-2027': 'caja', 'Descuento promedio sobre precio de lista': 'desc', 'Año del plan': 'anio' };
@@ -704,7 +704,7 @@
       }
     }
     // estado de resultados mensual por sede
-    const corpMes = p.corp * (1 + p.ipc), finMes = p.fin, tasaBon = p.bon + p.imp;
+    const corpMes = p.corp * (1 + p.ipc) + (sp.corp27 ? sp.corp27 - sp.corp * (1 + sp.ipc) : 0), finMes = p.fin, tasaBon = p.bon + p.imp;
     const ingTot = Array.from({ length: 12 }, (_, m) => S.reduce((a, o) => a + o.ing[m + 2], 0));
     const actTot = Array.from({ length: 12 }, (_, m) => S.reduce((a, o) => a + o.act[m + 2], 0));
     const crit = norm(sp.crit || 'Ingresos');
@@ -845,6 +845,7 @@
    * rows: { hoja: matriz de filas desde la fila 1 (sheet_to_json con header: 1, blankrows: true) }.
    */
   function planDesdeExcel(rows, archivo) {
+    const nomina = (() => { try { return nominaDesdeExcel(rows); } catch (e) { return null; } })();
     const falta = ['Calc_Ajuste', 'Calc_SinKit', 'Sedes', 'Sedes_Criticas', 'Aperturas'].filter(h => !rows[h]);
     if (falta.length) throw new Error('El Excel no trae las hojas ' + falta.join(', ') + '.');
     const blocks = (R, desde) => {
@@ -891,13 +892,34 @@
         for (let m = 0; m < 12; m++) g[m] += Math.round(+(r[5 + m] || 0));
       }
     }
-    return { generado: new Date().toISOString().slice(0, 10), fuente: archivo || 'Plan_Financiero_2027_Eleganza_Academia.xlsx', anio: 2027, meta, sedes, plan, fijos, capacidad, criticas, grupos };
+    return { nomina, generado: new Date().toISOString().slice(0, 10), fuente: archivo || 'Plan_Financiero_2027_Eleganza_Academia.xlsx', anio: 2027, meta, sedes, plan, fijos, capacidad, criticas, grupos };
   }
   /**
    * Reemplaza el plan del tablero conservando las decisiones del presupuesto vigente: cada línea de gasto fijo
    * de cada sede se escala por (fijo nuevo ÷ fijo anterior), así un arriendo a la mitad sigue a la mitad.
    * La nómina detallada (si la sede la tiene) manda sobre el personal. Los valores iniciales toman el plan nuevo.
    */
+  /** Hoja Nomina_2027 del plan: costo de la nómina activa 2026 y 2027 por sede con el salario mínimo 2027. */
+  function nominaDesdeExcel(rows) {
+    const R = rows.Nomina_2027; if (!R) return null;
+    const sup = {}; const SUPN = { 'Salario mínimo 2026': 'sm26', 'Salario mínimo 2027': 'sm27', 'Auxilio de transporte 2026': 'ax26', 'Auxilio de transporte 2027': 'ax27',
+      'Incremento 2027 de salarios por encima del mínimo': 'incSM', '% del gasto corporativo que es nómina': 'pNomC', 'Gasto corporativo mensual 2026 (base)': 'corp',
+      'Gasto corporativo mensual 2027 (nómina con el mínimo 2027, resto con IPC)': 'corp27', 'Incremento tarifa docente 2027': 'incDoc', 'Incremento gastos fijos (IPC) 2027': 'ipc' };
+    for (const r of rows.Supuestos || []) { const k = r && SUPN[r[1]]; if (k && sup[k] === undefined) sup[k] = num(r[2]); }
+    const fila = r => ({ n: num(r[1]), nmin: num(r[2]), s26: num(r[3]), s27: num(r[4]), c26: num(r[5]), c27: num(r[6]), inc: num(r[8]) });
+    const sedes = {}; let totSedes = null, corp = null, total = null;
+    for (const r of R) {
+      const a = r && typeof r[0] === 'string' ? r[0].trim() : ''; if (!a || typeof r[1] !== 'number') continue;
+      if (NOMBRES_SEDES.includes(a) && !sedes[a]) sedes[a] = fila(r);
+      else if (a === 'Total sedes') totSedes = fila(r); else if (a === 'Corporativo' && !corp) corp = fila(r); else if (a === 'Total empresa') { total = fila(r); break; }
+    }
+    if (!totSedes || !Object.keys(sedes).length) return null;
+    // personal de sede del plan (promedio 2026 y 2027) desde la hoja Sedes
+    let per26 = null, per27 = null;
+    const S_ = rows.Sedes || []; const hi = S_.findIndex(r => r && r.some(v => v === 'Personal 2027'));
+    if (hi >= 0) { const h = S_[hi], i6 = h.indexOf('Personal 2026'), i7 = h.indexOf('Personal 2027'); const t = S_.find((r, j) => j > hi && r && String(r[0] || '').startsWith('Total')); if (t) { per26 = num(t[i6]); per27 = num(t[i7]); } }
+    return { sup, sedes, totSedes, corp, total, per26, per27 };
+  }
   function actualizarPlan(ds, nuevo) {
     const viejo = ds.plan, cambios = [];
     if (ds.params) for (const s of nuevo.sedes) {
@@ -926,6 +948,6 @@
     deriveKey, deriveKeys, sha256hex, newKey, encryptDataset, decryptDataset, decryptWithKey, b64e, b64d,
     datasetVacio, incorporar,
     CURSOS, LINEAS_FIJAS, vigenteSede, recalcular, capacidad, cursosDetalle, presupuestoMes, evaluarInversion, mesesDesde,
-    costoPersona, nominaActiva, SIM_LINEAS_FIJAS, SIM_PLANTILLAS, SIM_VERSION, simDesdeExcel, simPlantilla, simular, simResolver, resumirSim, simCostosCurso, planDesdeExcel, actualizarPlan
+    costoPersona, nominaActiva, SIM_LINEAS_FIJAS, SIM_PLANTILLAS, SIM_VERSION, simDesdeExcel, simPlantilla, simular, simResolver, resumirSim, simCostosCurso, planDesdeExcel, actualizarPlan, nominaDesdeExcel
   };
 });
